@@ -3,7 +3,7 @@
     <section class="landing-hero" :style="{ backgroundImage: `url(${coverImg})` }">
       <div class="landing-mask">
         <div class="landing-copy">
-          <span class="section-kicker">Yukiss Blog</span>
+          <span class="section-kicker">月下雪</span>
           <h1>写作、阅读，<br />分享你的观点</h1>
           <p>一个用于发布长文和交流想法的博客社区。无需登录即可阅读，登录后可以写文章、点赞和评论。</p>
           <div class="landing-actions">
@@ -31,7 +31,7 @@
       </div>
     </section>
 
-    <section class="landing-features" aria-label="Yukiss 特色">
+    <section class="landing-features" aria-label="月下雪特色">
       <div>
         <span>01</span>
         <b>安静写作</b>
@@ -88,7 +88,7 @@
     </section>
 
     <footer class="landing-footer">
-      <b>Yukiss</b>
+      <b>月下雪</b>
       <span>记录与分享。</span>
     </footer>
   </main>
@@ -101,7 +101,7 @@ import { useRouter } from 'vue-router'
 import ArticleCard from '../components/ArticleCard.vue'
 import { useUser } from '../composables/useUser'
 import request, { apiData } from '../utils/request'
-import coverImg from '../assets/cover.png'
+import coverImg from '../assets/cover.webp'
 
 const router = useRouter()
 const { token, openAuth } = useUser()

@@ -1,7 +1,7 @@
-# Yukiss Blog 后端（Spring Boot）
-# 由 deploy/remote-install.sh 安装到 /etc/systemd/system/yukiss-blog.service
+# 月下雪 后端（Spring Boot）
+# 由 deploy/remote-install.sh 安装到 /etc/systemd/system/yuexiaxue.service
 [Unit]
-Description=Yukiss Blog backend (Spring Boot)
+Description=月下雪 backend (Spring Boot)
 After=network-online.target mysql.service
 Wants=network-online.target
 Requires=mysql.service
@@ -10,10 +10,10 @@ Requires=mysql.service
 Type=simple
 User=yukiss
 Group=yukiss
-WorkingDirectory=/opt/yukiss-blog
+WorkingDirectory=/opt/yuexiaxue
 # 数据库密码、JWT 密钥等生产配置，由 deploy/setup-server.sh 生成
-EnvironmentFile=/etc/yukiss-blog/blog.env
-ExecStart=/usr/bin/java -Xms256m -Xmx1g -Dfile.encoding=UTF-8 -jar /opt/yukiss-blog/app.jar
+EnvironmentFile=/etc/yuexiaxue/blog.env
+ExecStart=/usr/bin/java -Xms256m -Xmx1g -Dfile.encoding=UTF-8 -jar /opt/yuexiaxue/app.jar
 SuccessExitStatus=143
 Restart=on-failure
 RestartSec=5
@@ -23,7 +23,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
-ReadWritePaths=/var/lib/yukiss-blog
+ReadWritePaths=/var/lib/yuexiaxue
 
 [Install]
 WantedBy=multi-user.target

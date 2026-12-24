@@ -1,4 +1,4 @@
-# Yukiss Blog
+# 月下雪
 
 一个前后端分离的个人博客 / 社区练习项目：用户可以注册登录、用 Markdown 写文章、评论与回复、点赞、关注其他用户，并维护个人主页。
 
@@ -21,7 +21,7 @@
 ## 目录结构
 
 ```text
-yukiss-blog/
+yuexiaxue/
 ├── server/        Spring Boot 后端（端口 4000）
 ├── web/           Vue 3 前端（端口 3000）
 ├── docs/          项目文档

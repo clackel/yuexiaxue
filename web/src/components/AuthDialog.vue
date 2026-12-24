@@ -110,7 +110,7 @@ const recoveryForm = reactive({ email: '', code: '' })
 
 const dialogTitle = computed(() => {
   if (recoveryMode.value) return '找回登录账号'
-  return isLoginMode.value ? '欢迎回到 Yukiss' : '加入 Yukiss'
+  return isLoginMode.value ? '欢迎回到月下雪' : '加入月下雪'
 })
 
 // 回车由表单原生提交触发（表单内有 native-type="submit" 按钮），不要再给输入框绑定 keyup.enter，

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # 新服务器一次性初始化（Ubuntu 24.04），可重复执行。
 # 安装 JDK 21 / MySQL 8 / Nginx，创建运行账号、目录、数据库、专用数据库账号，
-# 并生成 /etc/yukiss-blog/blog.env（随机数据库密码和 JWT 密钥只保存在服务器上）。
+# 并生成 /etc/yuexiaxue/blog.env（随机数据库密码和 JWT 密钥只保存在服务器上）。
 #
 # 用法（在本机仓库根目录）：
-#   ssh yukiss-blog 'sudo bash -s http://服务器IP或域名' < deploy/setup-server.sh
+#   ssh Acana 'sudo bash -s https://blog.yukixs.space' < deploy/setup-server.sh
 set -euo pipefail
 
 PUBLIC_ORIGIN="${1:-}"
-ENV_FILE=/etc/yukiss-blog/blog.env
+ENV_FILE=/etc/yuexiaxue/blog.env
 
 if [[ $EUID -ne 0 ]]; then
     echo "请用 sudo 运行" >&2
@@ -25,17 +25,17 @@ apt-get install -y -qq openjdk-21-jdk-headless mysql-server nginx >/dev/null
 systemctl enable --now mysql nginx >/dev/null
 
 echo "==> 创建运行账号和目录"
-id yukiss >/dev/null 2>&1 || useradd --system --home-dir /opt/yukiss-blog --shell /usr/sbin/nologin yukiss
-install -d -o yukiss -g yukiss -m 750 /opt/yukiss-blog /var/lib/yukiss-blog /var/lib/yukiss-blog/uploads
-install -d -o root -g yukiss -m 750 /etc/yukiss-blog
-install -d -o root -g root -m 755 /var/www/yukiss-blog
+id yukiss >/dev/null 2>&1 || useradd --system --home-dir /opt/yuexiaxue --shell /usr/sbin/nologin yukiss
+install -d -o yukiss -g yukiss -m 750 /opt/yuexiaxue /var/lib/yuexiaxue /var/lib/yuexiaxue/uploads
+install -d -o root -g yukiss -m 750 /etc/yuexiaxue
+install -d -o root -g root -m 755 /var/www/yuexiaxue
 
 if [[ -f $ENV_FILE ]]; then
     echo "==> $ENV_FILE 已存在，保留现有密钥"
 else
     echo "==> 创建数据库、专用账号和 $ENV_FILE"
     if [[ -z $PUBLIC_ORIGIN ]]; then
-        echo "首次运行需要传入站点地址，例如 http://1.2.3.4" >&2
+        echo "首次运行需要传入站点地址，例如 https://blog.yukixs.space" >&2
         exit 1
     fi
     DB_PASSWORD=$(rand 32)
@@ -49,14 +49,14 @@ FLUSH PRIVILEGES;
 SQL
     umask 027
     cat >"$ENV_FILE" <<EOF
-# Yukiss Blog 生产环境配置（由 deploy/setup-server.sh 生成，含密钥，勿外传）
+# 月下雪 生产环境配置（由 deploy/setup-server.sh 生成，含密钥，勿外传）
 BLOG_SERVER_PORT=4000
 BLOG_DB_URL=jdbc:mysql://localhost:3306/my_blog_db?serverTimezone=GMT%2B8
 BLOG_DB_USERNAME=yukiss_blog
 BLOG_DB_PASSWORD=${DB_PASSWORD}
 BLOG_JWT_SECRET=${JWT_SECRET}
 BLOG_JWT_EXPIRATION_HOURS=12
-BLOG_UPLOAD_DIR=/var/lib/yukiss-blog/uploads
+BLOG_UPLOAD_DIR=/var/lib/yuexiaxue/uploads
 BLOG_CORS_ALLOWED_ORIGINS=${PUBLIC_ORIGIN}
 BLOG_EMAIL_DEV_RETURN_CODE=false
 BLOG_LOG_LEVEL=info

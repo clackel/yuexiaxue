@@ -4,14 +4,14 @@
 # 用法（在仓库任意目录）：
 #   bash deploy/deploy.sh
 # 环境变量：
-#   DEPLOY_HOST  SSH 目标，默认 yukiss-blog（~/.ssh/config 中的别名）
+#   DEPLOY_HOST  SSH 目标，默认 Acana（~/.ssh/config 中的别名）
 #
 # 部署前请确认测试已通过（CI 会在推送后运行），这里构建后端时跳过了测试。
 set -euo pipefail
 
-HOST="${DEPLOY_HOST:-yukiss-blog}"
+HOST="${DEPLOY_HOST:-Acana}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STAGE=/tmp/yukiss-blog-deploy
+STAGE=/tmp/yuexiaxue-deploy
 
 echo "==> 构建前端（VITE_API_BASE_URL 取自 web/.env.production）"
 cd "$ROOT/web"
@@ -26,8 +26,8 @@ JAR=$(ls target/blog-backend-*.jar | grep -v -- '-plain' | head -n 1)
 echo "==> 上传到 $HOST"
 ssh "$HOST" "rm -rf $STAGE && mkdir -p $STAGE/web"
 scp -q "$JAR" "$HOST:$STAGE/app.jar"
-scp -q "$ROOT/deploy/nginx/yukiss-blog.conf" \
-       "$ROOT/deploy/systemd/yukiss-blog.service" \
+scp -q "$ROOT/deploy/nginx/yuexiaxue.conf" \
+       "$ROOT/deploy/systemd/yuexiaxue.service" \
        "$ROOT/deploy/remote-install.sh" "$HOST:$STAGE/"
 tar -C "$ROOT/web/dist" -czf - . | ssh "$HOST" "tar -C $STAGE/web -xzf -"
 

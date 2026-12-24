@@ -129,7 +129,7 @@ import CommunitySidebar from '../components/CommunitySidebar.vue'
 import { useUser } from '../composables/useUser'
 import { buildArticleQuery, normalizeArticleQuery } from '../utils/articleQuery'
 import request, { apiData } from '../utils/request'
-import cardBgImg from '../assets/card-bg.jpg'
+import cardBgImg from '../assets/card-bg.webp'
 
 const route = useRoute()
 const router = useRouter()

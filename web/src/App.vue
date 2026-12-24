@@ -2,9 +2,9 @@
   <div class="app-wrapper">
     <header class="top-nav">
       <div class="nav-content">
-        <RouterLink class="logo" to="/" aria-label="返回 Yukiss 首页">
-          <span class="logo-mark">Y</span>
-          <span class="mizuki-text">Yukiss</span>
+        <RouterLink class="logo" to="/" aria-label="返回月下雪首页">
+          <span class="logo-mark">月</span>
+          <span class="mizuki-text">月下雪</span>
         </RouterLink>
 
         <nav class="desktop-nav" aria-label="主导航">

@@ -37,7 +37,7 @@ npm run build
 
 Vitest is configured inside `vite.config.js` (jsdom, globals). Tests live next to the source as `*.test.js`. The backend has no linter. CI (`.github/workflows/ci.yml`) runs `mvn -B test` against a MySQL service, plus frontend lint, format check, tests and build — keep `npm run lint` and `npm run format:check` clean.
 
-Deployment (see `docs/DEPLOYMENT.md`): `bash deploy/deploy.sh` builds both projects and installs them on the server reachable as SSH alias `yukiss-blog` (Tencent Cloud Lighthouse, Ubuntu 24.04). Nginx serves `web/dist` and proxies `/api/` → `127.0.0.1:4000` (prefix stripped), so production builds use `VITE_API_BASE_URL=/api` from `web/.env.production`. The backend runs as systemd unit `yukiss-blog` with secrets in `/etc/yukiss-blog/blog.env` on the server — never copy them into the repo. Files under `deploy/` must keep LF line endings (`.gitattributes`).
+Deployment (see `docs/DEPLOYMENT.md`): `bash deploy/deploy.sh` builds both projects and installs them on the server reachable as SSH alias `Acana` (Tencent Cloud Lighthouse, Ubuntu 24.04), served at https://blog.yukixs.space. The server is shared with other services, so the Nginx site must stay bound to that `server_name` (never `default_server`). Nginx serves `web/dist` and proxies `/api/` → `127.0.0.1:4000` (prefix stripped), so production builds use `VITE_API_BASE_URL=/api` from `web/.env.production`. The backend runs as systemd unit `yuexiaxue` with secrets in `/etc/yuexiaxue/blog.env` on the server — never copy them into the repo. Files under `deploy/` must keep LF line endings (`.gitattributes`).
 
 ## Configuration
 

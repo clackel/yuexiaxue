@@ -1,4 +1,4 @@
-# Yukiss Blog API
+# 月下雪 API
 
 本文档对应当前 `server` 实现。项目整体说明见 [README](../README.md)，开发约定见 [开发指南](DEVELOPMENT.md)。
 

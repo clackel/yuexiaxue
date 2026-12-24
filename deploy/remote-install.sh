@@ -1,16 +1,36 @@
 #!/usr/bin/env bash
 # 在服务器上以 root 执行，由 deploy/deploy.sh 调用，不需要手动运行。
 # 把上传到暂存目录的构建产物安装到位，更新 Nginx / systemd 配置，重启后端并做健康检查。
-# 上一个版本保留为 app.jar.prev 和 /var/www/yukiss-blog.prev，用于回滚。
+# 上一个版本保留为 app.jar.prev 和 /var/www/yuexiaxue.prev，用于回滚。
 set -euo pipefail
 
 STAGE="${1:?用法: remote-install.sh <暂存目录>}"
-APP_DIR=/opt/yukiss-blog
-WEB_DIR=/var/www/yukiss-blog
-SERVICE=yukiss-blog
+APP_DIR=/opt/yuexiaxue
+WEB_DIR=/var/www/yuexiaxue
+SERVICE=yuexiaxue
+DOMAIN=blog.yukixs.space
+SITE=/etc/nginx/sites-available/yuexiaxue
+LINK=/etc/nginx/sites-enabled/yuexiaxue
 
-if [[ ! -f /etc/yukiss-blog/blog.env ]]; then
-    echo "缺少 /etc/yukiss-blog/blog.env，请先运行 deploy/setup-server.sh" >&2
+if [[ ! -f /etc/yuexiaxue/blog.env ]]; then
+    echo "缺少 /etc/yuexiaxue/blog.env，请先运行 deploy/setup-server.sh" >&2
+    exit 1
+fi
+if [[ ! -f /etc/letsencrypt/live/$DOMAIN/fullchain.pem ]]; then
+    echo "缺少 $DOMAIN 的证书，请先运行 deploy/setup-https.sh" >&2
+    exit 1
+fi
+
+# 最先检查 Nginx 配置：服务器上还有其他站点，检查不通过时必须恢复原状，否则会影响它们重载
+echo "==> 更新 Nginx 配置"
+[[ -f $SITE ]] && cp -p "$SITE" "$STAGE/nginx.old"
+WAS_ENABLED=$([[ -e $LINK ]] && echo 1 || echo 0)
+install -m 644 "$STAGE/yuexiaxue.conf" "$SITE"
+ln -sf "$SITE" "$LINK"
+if ! nginx -t -q; then
+    if [[ -f $STAGE/nginx.old ]]; then cp -p "$STAGE/nginx.old" "$SITE"; else rm -f "$SITE"; fi
+    [[ $WAS_ENABLED == 1 ]] || rm -f "$LINK"
+    echo "!! Nginx 配置检查失败，已恢复原配置，未部署" >&2
     exit 1
 fi
 
@@ -27,14 +47,10 @@ echo "==> 安装后端"
 [[ -f $APP_DIR/app.jar ]] && cp -p "$APP_DIR/app.jar" "$APP_DIR/app.jar.prev"
 install -o yukiss -g yukiss -m 640 "$STAGE/app.jar" "$APP_DIR/app.jar"
 
-echo "==> 更新 systemd 和 Nginx 配置"
-install -m 644 "$STAGE/yukiss-blog.service" /etc/systemd/system/$SERVICE.service
+echo "==> 更新 systemd 配置，重载 Nginx"
+install -m 644 "$STAGE/yuexiaxue.service" /etc/systemd/system/$SERVICE.service
 systemctl daemon-reload
 systemctl enable $SERVICE >/dev/null 2>&1
-install -m 644 "$STAGE/yukiss-blog.conf" /etc/nginx/sites-available/yukiss-blog
-ln -sf /etc/nginx/sites-available/yukiss-blog /etc/nginx/sites-enabled/yukiss-blog
-rm -f /etc/nginx/sites-enabled/default
-nginx -t -q
 systemctl reload nginx
 
 echo "==> 重启后端"
@@ -45,7 +61,7 @@ echo -n "==> 等待后端就绪"
 for _ in $(seq 1 60); do
     if curl -fs -o /dev/null http://127.0.0.1:4000/articles/tags; then
         echo " OK"
-        curl -fsS -o /dev/null http://127.0.0.1/api/articles/tags && echo "==> Nginx /api 转发正常"
+        curl -fsS -o /dev/null --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/articles/tags" && echo "==> Nginx /api 转发正常"
         rm -rf "$STAGE"
         exit 0
     fi
