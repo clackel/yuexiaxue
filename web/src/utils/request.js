@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { ElMessage } from 'element-plus'
+import { toast } from '../components/ui/toast'
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000'
 
@@ -27,9 +27,10 @@ request.interceptors.response.use(
       localStorage.removeItem('token')
       localStorage.removeItem('user')
       window.dispatchEvent(new CustomEvent('yukiss:auth-expired'))
-      ElMessage.error('登录状态已失效，请重新登录')
-    } else if (message) {
-      ElMessage.error(message)
+      toast.error('登录状态已失效，请重新登录')
+    } else if (message && !error.config?.silent) {
+      // silent：页面自己处理失败，不弹提示
+      toast.error(message)
     }
     return Promise.reject(error)
   }

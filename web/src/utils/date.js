@@ -1,31 +1,28 @@
-// src/utils/date.js
-export function formatDate(dateStr) {
-  if (!dateStr) return '未知时间'
-  const date = new Date(dateStr)
-  if (Number.isNaN(date.getTime())) return '未知时间'
-  return date.toLocaleDateString('zh-CN', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
-}
-
-export function formatDateTime(dateStr) {
-  if (!dateStr) return '未知时间'
-  const normalized = typeof dateStr === 'string' && !dateStr.includes('T') ? dateStr.replace(' ', 'T') : dateStr
+function parse(value) {
+  if (!value) return null
+  // “2026-10-29 00:05:35” 在部分浏览器里无法直接解析，换成 ISO 写法
+  const normalized = typeof value === 'string' && !value.includes('T') ? value.replace(' ', 'T') : value
   const date = new Date(normalized)
-  if (Number.isNaN(date.getTime())) return '未知时间'
-  return date.toLocaleString('zh-CN', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return Number.isNaN(date.getTime()) ? null : date
 }
 
-export function getDaysSince(dateStr) {
-  if (!dateStr) return 0
-  const start = new Date(dateStr)
-  const now = new Date()
-  return Math.floor((now - start) / (1000 * 60 * 60 * 24))
+const format = (value, options) => parse(value)?.toLocaleString('zh-CN', options) ?? '未知时间'
+
+export function formatDate(value) {
+  return format(value, { year: 'numeric', month: 'long', day: 'numeric' })
+}
+
+/** 今年的日期省略年份 */
+export function formatShortDate(value) {
+  const sameYear = parse(value)?.getFullYear() === new Date().getFullYear()
+  return format(value, { year: sameYear ? undefined : 'numeric', month: 'long', day: 'numeric' })
+}
+
+export function formatDateTime(value) {
+  return format(value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+export function getDaysSince(value) {
+  const start = parse(value)
+  return start ? Math.floor((Date.now() - start.getTime()) / 86400000) : 0
 }

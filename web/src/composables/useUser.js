@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { toast } from '../components/ui/toast'
 import request, { apiData } from '../utils/request'
 import { normalizeUserMedia } from '../utils/media'
 
@@ -7,7 +7,7 @@ const token = ref(localStorage.getItem('token') || '')
 const userInfo = ref(normalizeUserMedia(parseStoredUser()))
 const showAuthDialog = ref(false)
 const isLoginMode = ref(true)
-const authForm = ref({ username: '', password: '', nickname: '', email: '' })
+const authForm = ref({ username: '', password: '', nickname: '', inviteCode: '' })
 const authLoading = ref(false)
 const authRedirect = ref('')
 
@@ -85,9 +85,9 @@ export function useUser() {
         })
       )
       saveSession(data.token, data.user)
-      ElMessage.success('登录成功')
+      toast.success('登录成功')
       showAuthDialog.value = false
-      authForm.value = { username: '', password: '', nickname: '', email: '' }
+      authForm.value = { username: '', password: '', nickname: '', inviteCode: '' }
       return data.user
     } finally {
       authLoading.value = false
@@ -98,7 +98,7 @@ export function useUser() {
     authLoading.value = true
     try {
       await request.post('/user/register', authForm.value)
-      ElMessage.success('注册成功，现在可以登录了')
+      toast.success('注册成功，现在可以登录了')
       isLoginMode.value = true
       authForm.value.password = ''
     } finally {
@@ -115,7 +115,7 @@ export function useUser() {
 
   const doLogout = () => {
     clearSession()
-    ElMessage.success('已退出登录')
+    toast.success('已退出登录')
   }
 
   return {

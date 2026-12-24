@@ -19,8 +19,8 @@ export default [
     languageOptions: { globals: globals.node },
   },
   {
-    // 页面组件由路由按文件名引用，单词名（Home、Profile…）不会与 HTML 元素冲突
-    files: ['src/views/**/*.vue'],
+    // 页面和小工具由路由、清单按文件名引用，单词名（Home、Profile…）不会与 HTML 元素冲突
+    files: ['src/views/**/*.vue', 'src/tools/*/index.vue'],
     rules: { 'vue/multi-word-component-names': 'off' },
   },
   {
