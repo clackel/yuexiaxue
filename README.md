@@ -1,22 +1,25 @@
 # 月下雪
 
-一个前后端分离的个人博客 / 社区练习项目：用户可以注册登录、用 Markdown 写文章、评论与回复、点赞、关注其他用户，并维护个人主页。
+写文章、放画的个人博客：<https://blog.yukixs.space>。界面白天是雪地，夜里是月夜。前后端分离，支持多个账号和评论，也可以通过 MCP 让 AI 帮忙写草稿。
 
 ## 功能
 
-- 账号：注册、登录（JWT）、修改资料与密码、上传头像、绑定邮箱、通过邮箱找回用户名、注销账号
-- 文章：Markdown 编辑与渲染（XSS 过滤）、插入图片、草稿、标签、发布 / 编辑 / 删除、全文搜索、按标签筛选
-- 互动：评论与一级回复（分页、编辑、删除）、评论中 `@` 提及、文章点赞、评论点赞、收藏、浏览量统计
-- 社交：公开用户主页、关注 / 取消关注、关注动态（只看关注作者的文章）、站内通知（评论、回复、点赞、关注、提及）
-- 安全：改密码 / 注销后旧登录态立即失效、登录失败锁定、验证码防暴力破解、按文件内容校验上传图片
+- 阅读：文章、画廊（所有文章里的图）、按月归档、标签、全文搜索、RSS；分享文章时带标题、摘要和封面
+- 写作：Markdown 编辑器，自动保存，粘贴或拖拽传图，边写边预览；草稿、标签、封面和摘要
+- 互动：评论与回复、`@` 提及、喜欢、收藏、关注和站内通知
+- 小工具：图片压缩、图片取色、月相日历、专注计时、倒数日、节拍测速，全部在浏览器里运行
+- 管理：邀请码注册、停用账号、重置密码、更换封面和插图、操作记录
+- AI 接入：每个 AI 一个账号和一把密钥，权限逐项可选，默认只能写草稿，见 [MCP 文档](docs/MCP.md)
+- 安全：改密码后旧登录立即失效、登录锁定和频率限制、按文件内容校验图片、去掉照片里的位置信息、CSP
+- 运维：一键部署、每日备份、一键回滚
 
 ## 技术栈
 
 | 部分 | 技术 |
 | --- | --- |
-| 前端 `web/` | Vue 3、Vite、Vue Router、Element Plus、Axios、markdown-it、DOMPurify |
-| 后端 `server/` | Java 21、Spring Boot 4、MyBatis、MySQL、java-jwt、Lombok |
-| 测试 | JUnit 5、Mockito、Vitest、Vue Test Utils |
+| 前端 `web/` | Vue 3、Vite、Vue Router、Reka UI、Axios、markdown-it、DOMPurify |
+| 后端 `server/` | Java 21、Spring Boot 4、MyBatis、MySQL、Flyway、Spring AI（MCP）、java-jwt、Lombok |
+| 测试 | JUnit 5、Mockito、Vitest、Vue Test Utils、Playwright |
 
 ## 目录结构
 
@@ -26,9 +29,10 @@ yuexiaxue/
 ├── web/           Vue 3 前端（端口 3000）
 ├── docs/          项目文档
 │   ├── API.md         接口文档
+│   ├── MCP.md         让 AI 使用博客
 │   ├── DEVELOPMENT.md 开发指南（配置、架构、约定、测试）
 │   └── DEPLOYMENT.md  部署指南（服务器初始化、一键部署、运维）
-├── deploy/        Nginx / systemd 配置与部署脚本
+├── deploy/        Nginx / systemd 配置、部署脚本和维护命令
 ├── uploads/       上传文件目录（运行时生成，已忽略）
 └── start.bat      Windows 一键启动脚本
 ```
@@ -39,12 +43,12 @@ yuexiaxue/
 
 - JDK 21
 - Maven 3.9+
-- Node.js 20+ 与 npm
+- Node.js 22+ 与 npm
 - MySQL 8（数据库 `my_blog_db` 与表结构会在后端启动时自动创建）
 
 ### 配置
 
-后端配置通过 `BLOG_*` 变量覆盖。复制 `server/.env.example` 为 `server/.env`，至少填写数据库密码 `BLOG_DB_PASSWORD`：
+后端配置通过 `BLOG_*` 变量覆盖。复制 `server/.env.example` 为 `server/.env`，至少填写数据库密码 `BLOG_DB_PASSWORD` 和你的用户名 `BLOG_ADMIN_USERNAMES`：
 
 ```bash
 cp server/.env.example server/.env
@@ -71,7 +75,7 @@ npm install
 npm run dev
 ```
 
-启动后访问 <http://127.0.0.1:3000>。
+启动后访问 <http://127.0.0.1:3000>，用 `BLOG_ADMIN_USERNAMES` 里的用户名注册。第一个账号不需要邀请码，之后的在“管理 → 邀请码”里生成。
 
 ## 测试
 
@@ -86,10 +90,11 @@ npm test
 npm run lint
 ```
 
-推送到 GitHub 后，GitHub Actions 会自动运行前后端测试、代码检查和前端构建。
+推送到 GitHub 后，GitHub Actions 会自动运行前后端测试、真实数据库和浏览器的端到端测试。连数据库的测试怎么在本机运行，见[开发指南](docs/DEVELOPMENT.md#测试)。
 
 ## 文档
 
 - [接口文档](docs/API.md)：请求约定、数据结构与全部接口
 - [开发指南](docs/DEVELOPMENT.md)：配置项、架构说明、编码约定与构建发布
+- [让 AI 使用博客](docs/MCP.md)：账号、密钥、各程序的接入方法和全部工具
 - [部署指南](docs/DEPLOYMENT.md)：服务器初始化、`bash deploy/deploy.sh` 一键部署、日志、回滚与备份

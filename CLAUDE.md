@@ -4,12 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Full-stack blog / community app. Two independent projects in one repo:
+Personal blog (月下雪) with multiple accounts and an MCP server for AI clients. Two independent projects in one repo:
 
-- `server/` — Spring Boot 4 (Java 21), MyBatis, MySQL, JWT (`com.auth0:java-jwt`), Lombok. Package root `moon.yukiss`.
-- `web/` — Vue 3 (`<script setup>`), Vite, Vue Router, Element Plus, Axios, markdown-it + DOMPurify.
+- `server/` — Spring Boot 4 (Java 21), MyBatis, MySQL, Flyway, Spring AI (MCP server), JWT (`com.auth0:java-jwt`), Lombok. Package root `moon.yukiss`.
+- `web/` — Vue 3 (`<script setup>`), Vite, Vue Router, Reka UI, Axios, markdown-it + DOMPurify.
 
-Project docs are in Chinese: `README.md` (overview, quick start), `docs/API.md` (authoritative HTTP API reference — keep it in sync when changing endpoints or response shapes), `docs/DEVELOPMENT.md` (config table, architecture, conventions, build/release). Update `docs/DEVELOPMENT.md` too when changing config keys or architecture. UI strings and error messages are in Chinese.
+Project docs are in Chinese: `README.md` (overview, quick start), `docs/API.md` (authoritative HTTP API reference — keep it in sync when changing endpoints or response shapes), `docs/DEVELOPMENT.md` (config table, architecture, conventions, build/release), `docs/MCP.md` (AI access). Update `docs/DEVELOPMENT.md` too when changing config keys or architecture. UI strings and error messages are in Chinese.
+
+Style: a plain modern blog; anime art only appears in pictures the owner uploads (admin → 外观). No mascot, ribbons or joke names in the UI.
 
 ## Commands
 
@@ -33,15 +35,16 @@ npx vitest run src/utils/markdown.test.js
 npm run lint          # ESLint (eslint.config.js)
 npm run format        # Prettier write; format:check only checks
 npm run build
+npm run test:e2e      # Playwright; needs both builds and E2E_DB_URL (see docs/DEVELOPMENT.md)
 ```
 
-Vitest is configured inside `vite.config.js` (jsdom, globals). Tests live next to the source as `*.test.js`. The backend has no linter. CI (`.github/workflows/ci.yml`) runs `mvn -B test` against a MySQL service, plus frontend lint, format check, tests and build — keep `npm run lint` and `npm run format:check` clean.
+Vitest is configured inside `vite.config.js` (jsdom, globals); on Node 25+ run it with `NODE_OPTIONS=--no-experimental-webstorage`. Tests live next to the source as `*.test.js`. The backend has no linter. `integration/*Test` run only when `BLOG_TEST_DB_URL` is set and **truncate every table** in that database. CI (`.github/workflows/ci.yml`) runs all of these plus shellcheck and a real-Nginx check of the site config — keep `npm run lint` and `npm run format:check` clean.
 
-Deployment (see `docs/DEPLOYMENT.md`): `bash deploy/deploy.sh` builds both projects and installs them on the server reachable as SSH alias `Acana` (Tencent Cloud Lighthouse, Ubuntu 24.04), served at https://blog.yukixs.space. The server is shared with other services, so the Nginx site must stay bound to that `server_name` (never `default_server`). Nginx serves `web/dist` and proxies `/api/` → `127.0.0.1:4000` (prefix stripped), so production builds use `VITE_API_BASE_URL=/api` from `web/.env.production`. The backend runs as systemd unit `yuexiaxue` with secrets in `/etc/yuexiaxue/blog.env` on the server — never copy them into the repo. Files under `deploy/` must keep LF line endings (`.gitattributes`).
+Deployment (see `docs/DEPLOYMENT.md`): `bash deploy/deploy.sh` builds both projects and installs them on the server reachable as SSH alias `Acana` (Tencent Cloud Lighthouse, Ubuntu 24.04), served at https://blog.yukixs.space. The server is shared with other services, so the Nginx site must stay bound to that `server_name` (never `default_server`). Nginx serves `web/dist` and proxies `/api/` → `127.0.0.1:4000` (prefix stripped), so production builds use `VITE_API_BASE_URL=/api` from `web/.env.production`. `/articles/{id}` goes to the backend's `/pages/articles/{id}` (share metadata), `/mcp`, `/feed.xml`, `/sitemap.xml`, `/robots.txt` go straight to it. All response headers (CSP etc.) sit at server level; an `add_header` inside a location would drop them. `sudo yuexiaxue` on the server (from `deploy/yuexiaxue`) does backup / verify / restore / rollback / reset-password. The backend runs as systemd unit `yuexiaxue` with secrets in `/etc/yuexiaxue/blog.env` on the server — never copy them into the repo. Files under `deploy/` must keep LF line endings (`.gitattributes`).
 
 ## Configuration
 
-All backend settings in `server/src/main/resources/application.yml` are overridable by `BLOG_*` variables, read from real env vars or from `server/.env` (imported via `spring.config.import: optional:file:.env[.properties]`, resolved relative to the working directory, so start the backend from `server/`; real env vars win). See `server/.env.example`: DB URL/credentials (MySQL `my_blog_db`, auto-created), JWT secret/expiry, CORS origins, upload dir (defaults to `<repo>/uploads`, served at `/uploads/**`), and `BLOG_EMAIL_DEV_RETURN_CODE` — when true, email verification codes are returned in the API response instead of being sent. Frontend reads `VITE_API_BASE_URL` (default `http://localhost:4000`).
+All backend settings in `server/src/main/resources/application.yml` are overridable by `BLOG_*` variables, read from real env vars or from `server/.env` (imported via `spring.config.import: optional:file:.env[.properties]`, resolved relative to the working directory, so start the backend from `server/`; real env vars win). See `server/.env.example`: DB URL/credentials (MySQL `my_blog_db`, auto-created), JWT secret/expiry, `BLOG_ADMIN_USERNAMES`, site/API URLs, CORS origins, upload dir (defaults to `<repo>/uploads`, served at `/uploads/**`). Frontend reads `VITE_API_BASE_URL` (default `http://localhost:4000`).
 
 ## Architecture
 
@@ -49,26 +52,30 @@ All backend settings in `server/src/main/resources/application.yml` are overrida
 
 Layered: `controller` → `service` (interface) → `service/impl` → `mapper` (MyBatis interfaces; complex SQL in `resources/mapper/*.xml`, simple ones via annotations). `map-underscore-to-camel-case` is on.
 
-- **Schema is created in code, not by migration files.** `config/BlogSchemaInitializer` and `config/UserSchemaInitializer` are `ApplicationRunner`s that run `CREATE TABLE IF NOT EXISTS` plus idempotent `addColumnIfMissing` / `addIndexIfMissing` upgrades on startup (new columns are added this way for fresh and existing DBs alike). Schema changes go there. They can be disabled with `app.schema-initializer.enabled=false` (the context-load test does this).
-- **Auth**: `interceptors/LoginInterceptor` guards every path except those excluded in `config/WebConfig` (login/register/recover, uploads, static SPA assets). The JWT is sent raw in the `Authorization` header — **no `Bearer` prefix**. Tokens carry an `issuedAt` claim and the interceptor checks `UserMapper.isTokenActive` on every request, so password changes and account deletion revoke older tokens; issue tokens via `UserController.issueToken`. Parsed claims are stored per-request in `utils/ThreadLocalUtil` and cleared in `afterCompletion`; services read the current user via `utils/CurrentUser`. Certain GET endpoints (`isPublicRead`: article list/page/tags/detail, comment list, user profile) are public but still parse an optional token so fields like `likedByMe` reflect the viewer.
+- **Schema**: Flyway migrations in `resources/db/migration`. Add a new `V<n>__*.sql`; never edit one that has shipped. Only add tables/columns so the previous version can still run after a rollback. Pre-Flyway databases are baselined at V1.
+- **Auth**: `interceptors/LoginInterceptor` guards every path except those excluded in `config/WebConfig`. The web JWT is sent raw in the `Authorization` header — **no `Bearer` prefix**; it is renewed through the `X-Renewed-Token` response header. AI keys are `Bearer yxx_...`, only reach the REST endpoints allow-listed in `ApiKeyRules`, and carry scopes checked with `CurrentUser.requireScope` (a web login has no scope limit). The interceptor checks `UserMapper.isTokenActive` on every request, so password changes, disabling and account deletion revoke older tokens; issue tokens via `UserController.issueToken`. Services read the current user via `utils/CurrentUser`. Public GET endpoints (`isPublicRead`) still parse an optional token so fields like `likedByMe` reflect the viewer.
+- **Admin**: usernames from `BLOG_ADMIN_USERNAMES` (`config/AdminPolicy`), not a DB role. `/admin/**` is guarded by `AdminInterceptor`. Registration needs an invite code; there is no e-mail, admins create one-time reset links.
+- **MCP**: `mcp/BlogTools` exposes tools at `/mcp` (stateless Streamable HTTP) and calls the same services as the website. Tools run on the request thread, so `CurrentUser` works. Record writes made through a key with `AuditService.recordAi`.
 - **Responses/errors**: every endpoint returns `common/ApiResponse` (`{success, message, data}`); paged lists use `PageResult`. Throw `common/BusinessException` with an HTTP status for expected failures; `GlobalExceptionHandler` maps it and validation errors to the proper status code.
-- **Drafts**: `article.status` is `published` or `draft`. Visibility is enforced in services — another user's draft must look like a 404; public list SQL filters `status = 'published'`.
+- **Drafts**: `article.status` is `published` or `draft`. Visibility is enforced in services — another user's draft must look like a 404, except that the owner of an AI account can read, edit, publish and delete its drafts (`Article.isManagedBy`); public list SQL filters `status = 'published'`. Lists never return `content`; `ArticleSummarizer` fills excerpt, cover, images and reading time on save.
 - **Denormalized counts**: `article.like_count` / `comment_count` / `last_comment_time` are recomputed from source tables (`ArticleMapper.refreshLikeCount` / `refreshCommentStats`) inside the same transaction after any like/comment change — never increment them by hand.
 - **Search** (`ArticleMapper.xml` `pageFilter`): the ngram FULLTEXT index only narrows candidates; `LIKE` with escaped wildcards decides the match (ngram ignores punctuation). See `ArticleServiceImpl.toFulltextPhrase`.
 - **Notifications**: business code calls `NotificationService.notify` / `retract`; deleting comments/articles/accounts must also delete their notifications.
 - **Deleted users** are soft-deleted; queries anonymize them in SQL (`已注销用户`, null avatar, `authorDeleted`/`userDeleted`/`actorDeleted`).
-- Login lockout (`LoginAttemptService`) and email-code limits (`EmailCodeService`) are in-memory and take a `Clock` for tests (`support/MutableClock`). `UploadCleanupService` deletes unreferenced uploads daily.
-- `src/main/resources/static/` contains a prebuilt copy of the frontend so the backend can serve the SPA directly; it is not regenerated automatically by the build.
+- Login lockout (`LoginAttemptService`), rate limits (`RateLimiter.Rule`) and one-time upload links are in-memory and take a `Clock` for tests (`support/MutableClock`).
+- Images go through `UploadStorage` (type by content, metadata stripped, 480/1200 px copies). `UploadCleanupService` deletes unreferenced uploads daily — a new place that stores an upload URL must be added to `UploadReferenceMapper`.
 
 ### Frontend
 
-- `utils/request.js` is the shared Axios instance: attaches the token from `localStorage`, shows `ElMessage` errors globally, and on 401 clears the session and dispatches a `yukiss:auth-expired` window event. Use `apiData(response)` to unwrap the `ApiResponse` envelope (throws when `success` is false).
-- `composables/useUser.js` holds module-level singleton state (token, user, auth dialog visibility/mode, post-login redirect) shared across all components; it listens for `yukiss:auth-expired`.
-- `router/index.js`: routes with `meta.requiresAuth` redirect to `/?login=1&redirect=...` when no token exists; the landing page opens the auth dialog from that query.
-- Markdown rendering goes through `utils/markdown.js` (markdown-it + DOMPurify sanitization) and `components/MarkdownContent.vue` (the only allowed `v-html`); images are limited to external http(s) and `/uploads/` paths. `utils/media.js` normalizes upload/avatar URLs against the API base.
-- Element Plus components are auto-imported on demand by `unplugin-vue-components` (no global `app.use(ElementPlus)`); use `<el-*>` in templates directly, import `ElMessage`/`ElMessageBox` explicitly. CSS is imported once in `main.js`.
-- `composables/useNotifications.js` is a singleton unread counter polled every 60s while logged in (started in `App.vue`).
+- All calls live in `api/index.js` on top of `utils/request.js` (token, renewal, global error toast unless `silent`, `yukiss:auth-expired` on 401).
+- Module-level singletons: `useUser` (token, user, `isAdmin`, login dialog), `useSite` (owner-configured cover, tagline, pictures), `useNotifications` (unread count, 60 s polling), `useTheme`, `useSnow`.
+- Colours, sizes and radii come only from `styles/tokens.css` (day and night sets). Base components are in `components/ui/` (dialogs and menus on Reka UI, icons from `@lucide/vue`); use `toast.*` and `await confirm({...})`.
+- `router/index.js`: routes with `meta.requiresAuth` redirect to `/?login=1&redirect=...` when no token exists. `/editor/:id?` is one route on purpose: the address changes after the first save without remounting.
+- `composables/useEditor.js` owns saving: device copy after 1 s, server copy of drafts after 5 s, published articles only on click, 409 on concurrent edits (`baseUpdateTime`).
+- Markdown rendering goes through `utils/markdown.js` (markdown-it + DOMPurify) and `components/MarkdownContent.vue` (the only allowed `v-html`); images are limited to external http(s) and `/uploads/` paths. `utils/media.js` builds upload and thumbnail URLs.
+- Small tools: a folder in `src/tools/` plus one line in `registry.js`; they run entirely in the browser.
+- `web/index.html` contains `<!--share:start-->`/`<!--share:end-->` markers that `SharePageService` replaces; production CSP allows only same-origin scripts. Keep the home page's JS + CSS under 120 KB gzipped.
 
 ### Tests
 
-Backend tests are mostly JUnit 5 + Mockito unit tests that construct `*ServiceImpl` with mocked mappers and set the current user via `ThreadLocalUtil.set(...)` (cleared in `@AfterEach`); `controller/ApiWebLayerTest` uses standalone MockMvc with the real interceptor and exception handler. None need a database except `BlogBackendApplicationTests`.
+Backend tests are mostly JUnit 5 + Mockito unit tests that construct `*ServiceImpl` with mocked mappers and set the current user via `ThreadLocalUtil.set(...)` (cleared in `@AfterEach`); `controller/ApiWebLayerTest` uses standalone MockMvc with the real interceptor and exception handler. `integration/*Test` start the real app against MySQL. `web/e2e` drives the production build in a browser on desktop/phone and light/dark, with axe checks.
