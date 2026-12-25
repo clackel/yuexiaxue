@@ -39,14 +39,8 @@
         </div>
         <div class="field">
           <label for="login-invite">邀请码</label>
-          <input
-            id="login-invite"
-            v-model.trim="authForm.inviteCode"
-            class="input"
-            autocomplete="off"
-            maxlength="32"
-            required
-          />
+          <!-- 不设 required：空库里的第一个站长账号没有邀请码，由后端判断 -->
+          <input id="login-invite" v-model.trim="authForm.inviteCode" class="input" autocomplete="off" maxlength="32" />
           <span class="meta">找站长要一个</span>
         </div>
       </template>

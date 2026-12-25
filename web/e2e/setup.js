@@ -1,10 +1,20 @@
-import { test as setup } from '@playwright/test'
+import { expect, test as setup } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { ADMIN_STATE, apiClient, loginByApi, PASSWORD, png, uploadByApi } from './helpers'
 
 // 准备站长账号和几篇文章；库里已经有数据时直接沿用，可以反复运行
-setup('准备数据', async ({ request }) => {
-  await apiClient(request).call('POST', '/user/register', { username: 'boss', password: PASSWORD, nickname: '站长' })
+setup('准备数据', async ({ page, request }) => {
+  const existing = await apiClient(request).call('POST', '/user/login', { username: 'boss', password: PASSWORD })
+  if (existing.status !== 200) {
+    // 新装的空库：站长在网页上注册第一个账号，不需要邀请码
+    await page.goto('/?login=1')
+    await page.getByRole('button', { name: '注册新账号' }).click()
+    await page.getByLabel('用户名').fill('boss')
+    await page.getByLabel('密码').fill(PASSWORD)
+    await page.getByLabel('昵称（选填）').fill('站长')
+    await page.getByRole('button', { name: '注册', exact: true }).click()
+    await expect(page.getByText('注册成功，现在可以登录了')).toBeVisible()
+  }
   const admin = await loginByApi(request, 'boss')
   writeFileSync(ADMIN_STATE, JSON.stringify({ token: admin.token, user: admin.user }))
 
