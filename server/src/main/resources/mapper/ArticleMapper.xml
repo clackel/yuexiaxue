@@ -3,25 +3,39 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="moon.yukiss.mapper.ArticleMapper">
-    <!-- like_count / comment_count / bookmark_count / view_count / last_comment_time 为冗余计数字段，随 a.* 一起返回 -->
-    <sql id="articleSelect">
-        SELECT a.*,
-               (u.id IS NULL OR u.is_deleted = 1) AS authorDeleted,
-               CASE WHEN u.id IS NULL OR u.is_deleted = 1 THEN '已注销用户' ELSE u.nickname END AS authorNickname,
-               CASE WHEN u.id IS NULL OR u.is_deleted = 1 THEN NULL ELSE u.avatar END AS authorAvatar,
-               CASE WHEN u.id IS NULL OR u.is_deleted = 1 THEN NULL ELSE u.username END AS authorUsername,
-               (SELECT GROUP_CONCAT(t.name ORDER BY t.id SEPARATOR ',')
-                FROM article_tag t WHERE t.article_id = a.id) AS tagNames,
-               EXISTS(
-                   SELECT 1 FROM article_like al
-                   WHERE al.article_id = a.id AND al.user_id = #{currentUserId}
-               ) AS likedByMe,
-               EXISTS(
-                   SELECT 1 FROM article_bookmark ab
-                   WHERE ab.article_id = a.id AND ab.user_id = #{currentUserId}
-               ) AS bookmarkedByMe
+    <!-- 列表不返回正文，只返回摘要和封面；excerpt 优先用作者填写的 -->
+    <sql id="summaryColumns">
+        a.id, a.author_id, a.title, a.status, a.create_time, a.update_time, a.last_comment_time,
+        a.like_count, a.comment_count, a.bookmark_count, a.view_count, a.read_minutes,
+        COALESCE(a.excerpt, a.auto_excerpt, '') AS excerpt,
+        ci.url AS "cover.url", ci.width AS "cover.width", ci.height AS "cover.height", ci.alt AS "cover.alt",
+        (SELECT COUNT(*) FROM article_image ai WHERE ai.article_id = a.id AND ai.position > 0) AS imageCount,
+        u.owner_id AS authorOwnerId,
+        (u.id IS NULL OR u.is_deleted = 1) AS authorDeleted,
+        CASE WHEN u.id IS NULL OR u.is_deleted = 1 THEN '已注销用户' ELSE u.nickname END AS authorNickname,
+        CASE WHEN u.id IS NULL OR u.is_deleted = 1 THEN NULL ELSE u.avatar END AS authorAvatar,
+        CASE WHEN u.id IS NULL OR u.is_deleted = 1 THEN NULL ELSE u.username END AS authorUsername,
+        (SELECT GROUP_CONCAT(t.name ORDER BY t.id SEPARATOR ',')
+         FROM article_tag t WHERE t.article_id = a.id) AS tagNames,
+        EXISTS(
+            SELECT 1 FROM article_like al
+            WHERE al.article_id = a.id AND al.user_id = #{currentUserId}
+        ) AS likedByMe,
+        EXISTS(
+            SELECT 1 FROM article_bookmark ab
+            WHERE ab.article_id = a.id AND ab.user_id = #{currentUserId}
+        ) AS bookmarkedByMe
+    </sql>
+
+    <sql id="articleTables">
         FROM article a
         LEFT JOIN user u ON a.author_id = u.id
+        LEFT JOIN article_image ci ON ci.article_id = a.id AND ci.position = 0
+    </sql>
+
+    <sql id="articleSelect">
+        SELECT <include refid="summaryColumns" />
+        <include refid="articleTables" />
     </sql>
 
     <!--
@@ -62,12 +76,6 @@
         </where>
     </sql>
 
-    <select id="list" resultType="moon.yukiss.entity.Article">
-        <include refid="articleSelect" />
-        WHERE a.status = 'published'
-        ORDER BY a.create_time DESC, a.id DESC
-    </select>
-
     <select id="listByAuthor" resultType="moon.yukiss.entity.Article">
         <include refid="articleSelect" />
         WHERE a.author_id = #{authorId}
@@ -83,9 +91,50 @@
     </select>
 
     <select id="getById" resultType="moon.yukiss.entity.Article">
-        <include refid="articleSelect" />
+        SELECT a.content, a.excerpt AS customExcerpt, a.cover AS customCover,
+               <include refid="summaryColumns" />
+        <include refid="articleTables" />
         WHERE a.id = #{id}
     </select>
+
+    <!-- AI 账号写好、等主人确认的草稿 -->
+    <select id="listPending" resultType="moon.yukiss.entity.Article">
+        <include refid="articleSelect" />
+        WHERE a.status = 'draft' AND u.owner_id = #{currentUserId} AND u.is_deleted = 0
+        ORDER BY a.update_time DESC, a.id DESC
+    </select>
+
+    <!-- 标签重合最多的文章优先，其次按时间 -->
+    <select id="listRelated" resultType="moon.yukiss.entity.Article">
+        <include refid="articleSelect" />
+        JOIN (
+            SELECT other.article_id, COUNT(*) AS shared
+            FROM article_tag mine
+            JOIN article_tag other ON other.name = mine.name AND other.article_id != mine.article_id
+            WHERE mine.article_id = #{id}
+            GROUP BY other.article_id
+        ) r ON r.article_id = a.id
+        WHERE a.status = 'published'
+        ORDER BY r.shared DESC, a.create_time DESC, a.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listArchive" resultType="moon.yukiss.entity.Article">
+        SELECT a.id, a.title, a.create_time, a.comment_count,
+               (SELECT COUNT(*) FROM article_image ai WHERE ai.article_id = a.id AND ai.position > 0) AS imageCount,
+               (SELECT GROUP_CONCAT(t.name ORDER BY t.id SEPARATOR ',')
+                FROM article_tag t WHERE t.article_id = a.id) AS tagNames
+        FROM article a
+        WHERE a.status = 'published'
+        ORDER BY a.create_time DESC, a.id DESC
+    </select>
+
+    <insert id="insertImages">
+        INSERT INTO article_image (article_id, position, url, width, height, alt) VALUES
+        <foreach collection="images" item="image" separator=",">
+            (#{articleId}, #{image.position}, #{image.url}, #{image.width}, #{image.height}, #{image.alt})
+        </foreach>
+    </insert>
 
     <select id="countPage" resultType="long">
         SELECT COUNT(*)

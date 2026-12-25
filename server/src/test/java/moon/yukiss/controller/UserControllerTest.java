@@ -6,6 +6,7 @@ import moon.yukiss.dto.ChangePasswordRequest;
 import moon.yukiss.dto.LoginRequest;
 import moon.yukiss.entity.User;
 import moon.yukiss.service.LoginAttemptService;
+import moon.yukiss.service.RateLimiter;
 import moon.yukiss.service.UserService;
 import moon.yukiss.utils.JwtUtils;
 import moon.yukiss.utils.ThreadLocalUtil;
@@ -40,7 +41,7 @@ class UserControllerTest {
         userService = mock(UserService.class);
         jwtUtils = mock(JwtUtils.class);
         loginAttemptService = mock(LoginAttemptService.class);
-        controller = new UserController(userService, jwtUtils, loginAttemptService);
+        controller = new UserController(userService, jwtUtils, loginAttemptService, new RateLimiter());
     }
 
     @AfterEach

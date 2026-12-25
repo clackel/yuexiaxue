@@ -33,7 +33,7 @@ public class ArticleLikeServiceImpl implements ArticleLikeService {
     public LikeResult toggleLike(Integer articleId) {
         Integer userId = CurrentUser.requireId();
         Article article = articleId == null || articleId < 1 ? null : articleMapper.findBasicById(articleId);
-        if (article == null || (article.isDraft() && !article.getAuthorId().equals(userId))) {
+        if (article == null || !article.isVisibleTo(userId)) {
             throw BusinessException.notFound("文章不存在");
         }
         if (article.isDraft()) {

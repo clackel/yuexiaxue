@@ -2,6 +2,7 @@ package moon.yukiss.service.impl;
 
 import moon.yukiss.common.BusinessException;
 import moon.yukiss.common.PageResult;
+import moon.yukiss.common.Paging;
 import moon.yukiss.entity.Notification;
 import moon.yukiss.mapper.NotificationMapper;
 import moon.yukiss.service.NotificationService;
@@ -13,7 +14,6 @@ import java.util.List;
 @Service
 public class NotificationServiceImpl implements NotificationService {
     private static final int DEFAULT_PAGE_SIZE = 20;
-    private static final int MAX_PAGE_SIZE = 50;
 
     private final NotificationMapper notificationMapper;
 
@@ -47,19 +47,12 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public PageResult<Notification> page(Integer page, Integer pageSize) {
         Integer userId = CurrentUser.requireId();
-        int normalizedPage = page == null ? 1 : page;
-        int normalizedPageSize = pageSize == null ? DEFAULT_PAGE_SIZE : pageSize;
-        if (normalizedPage < 1) {
-            throw new BusinessException("页码必须大于等于 1");
-        }
-        if (normalizedPageSize < 1 || normalizedPageSize > MAX_PAGE_SIZE) {
-            throw new BusinessException("每页数量必须在 1 到 50 之间");
-        }
+        Paging paging = Paging.of(page, pageSize, DEFAULT_PAGE_SIZE);
         long total = notificationMapper.count(userId);
         List<Notification> items = total == 0
                 ? List.of()
-                : notificationMapper.page(userId, (normalizedPage - 1) * normalizedPageSize, normalizedPageSize);
-        return PageResult.of(items, total, normalizedPage, normalizedPageSize);
+                : notificationMapper.page(userId, paging.offset(), paging.size());
+        return paging.result(items, total);
     }
 
     @Override

@@ -3,20 +3,19 @@ package moon.yukiss.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import moon.yukiss.common.ApiResponse;
-import moon.yukiss.dto.BindEmailRequest;
 import moon.yukiss.dto.ChangePasswordRequest;
 import moon.yukiss.dto.DeleteAccountRequest;
 import moon.yukiss.dto.LoginRequest;
-import moon.yukiss.dto.RecoverAccountRequest;
 import moon.yukiss.dto.RegisterRequest;
-import moon.yukiss.dto.SendEmailCodeRequest;
+import moon.yukiss.dto.ResetPasswordRequest;
 import moon.yukiss.dto.UpdateProfileRequest;
 import moon.yukiss.common.BusinessException;
 import moon.yukiss.entity.User;
 import moon.yukiss.service.LoginAttemptService;
+import moon.yukiss.service.RateLimiter;
 import moon.yukiss.service.UserService;
+import moon.yukiss.utils.CurrentUser;
 import moon.yukiss.utils.JwtUtils;
-import moon.yukiss.utils.ThreadLocalUtil;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,11 +33,18 @@ public class UserController {
     private final UserService userService;
     private final JwtUtils jwtUtils;
     private final LoginAttemptService loginAttemptService;
+    private final RateLimiter rateLimiter;
 
-    public UserController(UserService userService, JwtUtils jwtUtils, LoginAttemptService loginAttemptService) {
+    public UserController(
+            UserService userService,
+            JwtUtils jwtUtils,
+            LoginAttemptService loginAttemptService,
+            RateLimiter rateLimiter
+    ) {
         this.userService = userService;
         this.jwtUtils = jwtUtils;
         this.loginAttemptService = loginAttemptService;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/login")
@@ -47,6 +53,8 @@ public class UserController {
             HttpServletRequest httpRequest
     ) {
         String clientIp = httpRequest.getRemoteAddr();
+        // 换着用户名试密码也会被拦住
+        rateLimiter.check(RateLimiter.Rule.LOGIN, clientIp);
         loginAttemptService.checkAllowed(request.getUsername(), clientIp);
         User user;
         try {
@@ -64,7 +72,8 @@ public class UserController {
     }
 
     @PostMapping("/register")
-    public ApiResponse<User> register(@Valid @RequestBody RegisterRequest request) {
+    public ApiResponse<User> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
+        rateLimiter.check(RateLimiter.Rule.REGISTER, httpRequest.getRemoteAddr());
         return ApiResponse.ok(userService.register(request));
     }
 
@@ -88,27 +97,12 @@ public class UserController {
         return ApiResponse.ok("密码已更新，其他设备需要重新登录", Map.of("token", issueToken(userService.getById(userId))));
     }
 
-    @PostMapping("/email/code")
-    public ApiResponse<Map<String, Object>> sendBindEmailCode(@Valid @RequestBody SendEmailCodeRequest request) {
-        String code = userService.sendEmailBindCode(currentUserId(), request.getEmail());
-        return codeResponse("验证码已发送，请在 10 分钟内完成绑定", code);
-    }
-
-    @PostMapping("/email/bind")
-    public ApiResponse<User> bindEmail(@Valid @RequestBody BindEmailRequest request) {
-        return ApiResponse.ok(userService.bindEmail(currentUserId(), request.getEmail(), request.getCode()));
-    }
-
-    @PostMapping("/recover/code")
-    public ApiResponse<Map<String, Object>> sendRecoverCode(@Valid @RequestBody SendEmailCodeRequest request) {
-        String code = userService.sendRecoverCode(request.getEmail());
-        return codeResponse("验证码已发送，请检查邮箱", code);
-    }
-
-    @PostMapping("/recover/account")
-    public ApiResponse<Map<String, String>> recoverAccount(@Valid @RequestBody RecoverAccountRequest request) {
-        String username = userService.recoverAccount(request.getEmail(), request.getCode());
-        return ApiResponse.ok(Map.of("username", username));
+    /** 用管理员生成的一次性链接设置新密码 */
+    @PostMapping("/reset-password")
+    public ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request, HttpServletRequest httpRequest) {
+        rateLimiter.check(RateLimiter.Rule.RESET_PASSWORD, httpRequest.getRemoteAddr());
+        userService.resetPassword(request.getToken(), request.getNewPassword());
+        return ApiResponse.ok("密码已重置，请用新密码登录");
     }
 
     @PostMapping("/updateAvatar")
@@ -130,16 +124,6 @@ public class UserController {
     }
 
     private Integer currentUserId() {
-        Map<String, Object> map = ThreadLocalUtil.get();
-        return (Integer) map.get("id");
-    }
-
-    private ApiResponse<Map<String, Object>> codeResponse(String message, String code) {
-        Map<String, Object> data = new HashMap<>();
-        data.put("message", message);
-        if (code != null) {
-            data.put("devCode", code);
-        }
-        return ApiResponse.ok(data);
+        return CurrentUser.requireId();
     }
 }

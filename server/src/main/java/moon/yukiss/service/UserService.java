@@ -7,6 +7,7 @@ import moon.yukiss.entity.User;
 public interface UserService {
     User login(String username, String password);
 
+    /** 需要邀请码；只有全新安装时，配置里的管理员可以不用邀请码注册第一个账号 */
     User register(RegisterRequest request);
 
     User getById(Integer id);
@@ -15,13 +16,8 @@ public interface UserService {
 
     void changePassword(Integer id, String oldPassword, String newPassword);
 
-    User bindEmail(Integer id, String email, String code);
-
-    String sendEmailBindCode(Integer id, String email);
-
-    String sendRecoverCode(String email);
-
-    String recoverAccount(String email, String code);
+    /** 用管理员生成的一次性链接设置新密码，之前的登录状态全部失效 */
+    void resetPassword(String token, String newPassword);
 
     User updateAvatar(String avatarUrl, Integer id);
 

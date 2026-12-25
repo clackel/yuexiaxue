@@ -2,10 +2,14 @@ package moon.yukiss.service;
 
 import moon.yukiss.common.BusinessException;
 import moon.yukiss.common.PageResult;
+import moon.yukiss.config.AdminPolicy;
 import moon.yukiss.dto.ArticleRequest;
 import moon.yukiss.entity.Article;
+import moon.yukiss.entity.ArticleImage;
+import moon.yukiss.entity.Notification;
 import moon.yukiss.mapper.ArticleMapper;
 import moon.yukiss.service.impl.ArticleServiceImpl;
+import moon.yukiss.utils.CurrentUser;
 import moon.yukiss.utils.ThreadLocalUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,11 +19,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -33,13 +42,25 @@ import static org.mockito.Mockito.when;
 class ArticleServiceImplTest {
     private ArticleMapper articleMapper;
     private ArticleViewService articleViewService;
+    private NotificationService notificationService;
+    private AuditService auditService;
     private ArticleServiceImpl articleService;
 
     @BeforeEach
     void setUp() {
         articleMapper = mock(ArticleMapper.class);
         articleViewService = mock(ArticleViewService.class);
-        articleService = new ArticleServiceImpl(articleMapper, articleViewService);
+        notificationService = mock(NotificationService.class);
+        auditService = mock(AuditService.class);
+        articleService = new ArticleServiceImpl(
+                articleMapper,
+                articleViewService,
+                new ArticleSummarizer(new UploadStorage(Path.of("does-not-exist"))),
+                notificationService,
+                auditService,
+                new AdminPolicy("boss"),
+                new RateLimiter()
+        );
     }
 
     @AfterEach
@@ -167,12 +188,7 @@ class ArticleServiceImplTest {
         ArticleRequest request = articleRequest("  标题  ", "  正文  ");
         request.setTags(List.of(" Vue ", "#vue", "", "Spring"));
         Article created = article(21, 7);
-        doAnswer(invocation -> {
-            Article value = invocation.getArgument(0);
-            value.setId(21);
-            return 1;
-        }).when(articleMapper).insert(any(Article.class));
-        when(articleMapper.getById(21, 7)).thenReturn(created);
+        givenInsertCreates(created);
 
         Article result = articleService.add(request);
 
@@ -192,6 +208,7 @@ class ArticleServiceImplTest {
         ArticleRequest draft = articleRequest("标题", "");
         draft.setStatus("draft");
         ArticleRequest published = articleRequest("标题", "   ");
+        givenInsertCreates(article(21, 7));
 
         articleService.add(draft);
         BusinessException exception = assertThrows(BusinessException.class, () -> articleService.add(published));
@@ -259,6 +276,136 @@ class ArticleServiceImplTest {
         order.verify(articleMapper).deleteTagsByArticleId(21);
         order.verify(articleMapper).deleteNotificationsByArticleId(21);
         order.verify(articleMapper).deleteById(21);
+    }
+
+    @Test
+    void savingComputesExcerptReadingTimeAndCover() {
+        ThreadLocalUtil.set(Map.of("id", 7));
+        givenInsertCreates(article(21, 7));
+
+        articleService.add(articleRequest("标题", "# 标题\n\n今天画了**一张**。\n\n![小鱼](/uploads/a.png)\n![](https://example.com/b.jpg)"));
+
+        ArgumentCaptor<Article> inserted = ArgumentCaptor.forClass(Article.class);
+        verify(articleMapper).insert(inserted.capture());
+        assertEquals("今天画了一张。", inserted.getValue().getAutoExcerpt());
+        assertEquals(1, inserted.getValue().getReadMinutes());
+        assertNull(inserted.getValue().getCustomExcerpt());
+        List<ArticleImage> images = savedImages();
+        assertEquals(List.of(0, 1, 2), images.stream().map(ArticleImage::getPosition).toList());
+        assertEquals("/uploads/a.png", images.getFirst().getUrl());
+        assertEquals("小鱼", images.getFirst().getAlt());
+    }
+
+    @Test
+    void chosenCoverAndExcerptAreKeptUntilExplicitlyCleared() {
+        ThreadLocalUtil.set(Map.of("id", 7));
+        Article stored = article(21, 7);
+        stored.setCustomExcerpt("自己写的摘要");
+        stored.setCustomCover("https://example.com/cover.jpg");
+        when(articleMapper.getById(21, 7)).thenReturn(stored);
+
+        articleService.update(21, articleRequest("标题", "![](/uploads/a.png)"));
+
+        assertEquals("自己写的摘要", stored.getCustomExcerpt());
+        assertEquals("https://example.com/cover.jpg", savedImages().getFirst().getUrl());
+
+        ArticleRequest clearing = articleRequest("标题", "正文");
+        clearing.setExcerpt("");
+        clearing.setCover("");
+        articleService.update(21, clearing);
+
+        assertNull(stored.getCustomExcerpt());
+        assertNull(stored.getCustomCover());
+    }
+
+    @Test
+    void coverMustBeAnImageAddress() {
+        ThreadLocalUtil.set(Map.of("id", 7));
+        ArticleRequest request = articleRequest("标题", "正文");
+        request.setCover("javascript:alert(1)");
+
+        assertThrows(BusinessException.class, () -> articleService.add(request));
+    }
+
+    @Test
+    void ownerCanManageDraftsOfTheirAiButOthersCannotSeeThem() {
+        Article draft = article(21, 9);
+        draft.setStatus(Article.STATUS_DRAFT);
+        draft.setAuthorOwnerId(7);
+        when(articleMapper.getById(21, 7)).thenReturn(draft);
+        when(articleMapper.getById(21, 8)).thenReturn(draft);
+
+        ThreadLocalUtil.set(Map.of("id", 8));
+        assertEquals(404, assertThrows(BusinessException.class, () -> articleService.getById(21)).getStatus().value());
+        assertEquals(404, assertThrows(BusinessException.class,
+                () -> articleService.update(21, articleRequest("标题", "正文"))).getStatus().value());
+
+        ThreadLocalUtil.set(Map.of("id", 7));
+        assertTrue(articleService.getById(21).getCanEdit());
+        articleService.update(21, articleRequest("标题", "正文"));
+        verify(articleMapper).update(draft);
+    }
+
+    @Test
+    void draftOnlyKeyCanWriteDraftsButNeverChangesWhatReadersSee() {
+        givenAiKey("read", "draft");
+        Article draft = article(21, 9);
+        draft.setStatus(Article.STATUS_DRAFT);
+        draft.setAuthorOwnerId(7);
+        givenInsertCreates(draft);
+        ArticleRequest draftRequest = articleRequest("标题", "正文");
+        draftRequest.setStatus("draft");
+
+        articleService.add(draftRequest);
+
+        verify(notificationService).notify(7, 9, Notification.TYPE_AI_DRAFT, 21, null);
+        verify(auditService).recordAi("article.draft", "article", 21, null);
+
+        // 直接发布、把草稿改成发布、改动或撤回已发布的文章都不行
+        when(articleMapper.getById(30, 9)).thenReturn(article(30, 9));
+        assertForbidden(() -> articleService.add(articleRequest("标题", "正文")));
+        assertForbidden(() -> articleService.update(21, articleRequest("标题", "正文")));
+        assertForbidden(() -> articleService.update(30, draftRequest));
+        assertForbidden(() -> articleService.delete(21));
+        verify(articleMapper, never()).update(any());
+        verify(articleMapper, never()).deleteById(anyInt());
+    }
+
+    @Test
+    void adminCanRemoveSomeoneElsesArticleAndItIsLogged() {
+        ThreadLocalUtil.set(Map.of("id", 1, "username", "Boss"));
+        Article article = article(21, 8);
+        article.setTitle("广告");
+        when(articleMapper.getById(21, 1)).thenReturn(article);
+
+        assertFalse(articleService.getById(21).getCanEdit());
+        articleService.delete(21);
+
+        verify(articleMapper).deleteById(21);
+        verify(auditService).record("article.remove", "article", 21, "广告");
+    }
+
+    private void assertForbidden(Runnable action) {
+        assertEquals(403, assertThrows(BusinessException.class, action::run).getStatus().value());
+    }
+
+    private void givenAiKey(String... scopes) {
+        ThreadLocalUtil.set(Map.of("id", 9, "username", "robot", CurrentUser.API_KEY_ID, 3, CurrentUser.SCOPES, Set.of(scopes)));
+    }
+
+    private void givenInsertCreates(Article created) {
+        doAnswer(invocation -> {
+            invocation.<Article>getArgument(0).setId(created.getId());
+            return 1;
+        }).when(articleMapper).insert(any(Article.class));
+        when(articleMapper.getById(created.getId(), created.getAuthorId())).thenReturn(created);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<ArticleImage> savedImages() {
+        ArgumentCaptor<List<ArticleImage>> images = ArgumentCaptor.forClass(List.class);
+        verify(articleMapper).insertImages(anyInt(), images.capture());
+        return images.getValue();
     }
 
     private Article article(int id, int authorId) {

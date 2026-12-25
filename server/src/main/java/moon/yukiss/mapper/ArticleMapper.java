@@ -1,7 +1,10 @@
 package moon.yukiss.mapper;
 
+import moon.yukiss.dto.ArticleLink;
+import moon.yukiss.dto.GalleryImage;
 import moon.yukiss.dto.TagCount;
 import moon.yukiss.entity.Article;
+import moon.yukiss.entity.ArticleImage;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -14,8 +17,6 @@ import java.util.List;
 
 @Mapper
 public interface ArticleMapper {
-    List<Article> list(@Param("currentUserId") Integer currentUserId);
-
     List<Article> listByAuthor(
             @Param("authorId") Integer authorId,
             @Param("currentUserId") Integer currentUserId,
@@ -57,13 +58,47 @@ public interface ArticleMapper {
             @Param("limit") int limit
     );
 
-    /** 只取权限判断需要的字段：id、author_id、status */
-    @Select("SELECT id, author_id, status FROM article WHERE id = #{id}")
+    /** AI 账号写好、等主人确认的草稿 */
+    List<Article> listPending(@Param("currentUserId") Integer currentUserId);
+
+    List<Article> listRelated(
+            @Param("id") Integer id,
+            @Param("currentUserId") Integer currentUserId,
+            @Param("limit") int limit
+    );
+
+    /** 全部已发布文章的标题、时间和标签，用于归档 */
+    List<Article> listArchive();
+
+    @Select("""
+            SELECT id, title FROM article
+            WHERE status = 'published'
+              AND (create_time < #{article.createTime} OR (create_time = #{article.createTime} AND id < #{article.id}))
+            ORDER BY create_time DESC, id DESC LIMIT 1
+            """)
+    ArticleLink findPrevious(@Param("article") Article article);
+
+    @Select("""
+            SELECT id, title FROM article
+            WHERE status = 'published'
+              AND (create_time > #{article.createTime} OR (create_time = #{article.createTime} AND id > #{article.id}))
+            ORDER BY create_time ASC, id ASC LIMIT 1
+            """)
+    ArticleLink findNext(@Param("article") Article article);
+
+    /** 只取权限判断需要的字段 */
+    @Select("""
+            SELECT a.id, a.author_id, a.title, a.status, u.owner_id AS authorOwnerId
+            FROM article a LEFT JOIN user u ON u.id = a.author_id
+            WHERE a.id = #{id}
+            """)
     Article findBasicById(@Param("id") Integer id);
 
     @Insert("""
-            INSERT INTO article (author_id, title, content, status, create_time, update_time)
-            VALUES (#{authorId}, #{title}, #{content}, #{status}, NOW(), NOW())
+            INSERT INTO article (author_id, title, content, status, excerpt, cover, auto_excerpt, read_minutes,
+                                 create_time, update_time)
+            VALUES (#{authorId}, #{title}, #{content}, #{status}, #{customExcerpt}, #{customCover}, #{autoExcerpt},
+                    #{readMinutes}, NOW(), NOW())
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(Article article);
@@ -72,7 +107,9 @@ public interface ArticleMapper {
     @Update("""
             UPDATE article
             SET create_time = CASE WHEN status = 'draft' AND #{status} = 'published' THEN NOW() ELSE create_time END,
-                title = #{title}, content = #{content}, status = #{status}, update_time = NOW()
+                title = #{title}, content = #{content}, status = #{status},
+                excerpt = #{customExcerpt}, cover = #{customCover},
+                auto_excerpt = #{autoExcerpt}, read_minutes = #{readMinutes}, update_time = NOW()
             WHERE id = #{id}
             """)
     int update(Article article);
@@ -110,6 +147,37 @@ public interface ArticleMapper {
     /** 浏览量由 ArticleViewService 在内存中累计后批量写入，这里按增量累加 */
     @Update("UPDATE article SET view_count = view_count + #{delta} WHERE id = #{id}")
     int addViewCount(@Param("id") Integer id, @Param("delta") long delta);
+
+    // ---- 摘要与图片 ----
+
+    @Select("SELECT id, content, cover AS customCover FROM article WHERE auto_excerpt IS NULL")
+    List<Article> listWithoutSummary();
+
+    @Update("UPDATE article SET auto_excerpt = #{autoExcerpt}, read_minutes = #{readMinutes} WHERE id = #{id}")
+    int updateSummary(Article article);
+
+    @Select("SELECT url, width, height, alt FROM article_image WHERE article_id = #{articleId} AND position > 0 ORDER BY position")
+    List<ArticleImage> listImages(@Param("articleId") Integer articleId);
+
+    int insertImages(@Param("articleId") Integer articleId, @Param("images") List<ArticleImage> images);
+
+    @Delete("DELETE FROM article_image WHERE article_id = #{articleId}")
+    int deleteImagesByArticleId(@Param("articleId") Integer articleId);
+
+    @Select("""
+            SELECT COUNT(*) FROM article_image i JOIN article a ON a.id = i.article_id
+            WHERE i.position > 0 AND a.status = 'published'
+            """)
+    long countGallery();
+
+    @Select("""
+            SELECT i.url, i.width, i.height, i.alt, a.id AS articleId, a.title AS articleTitle, a.create_time
+            FROM article_image i JOIN article a ON a.id = i.article_id
+            WHERE i.position > 0 AND a.status = 'published'
+            ORDER BY a.create_time DESC, a.id DESC, i.position
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<GalleryImage> pageGallery(@Param("offset") int offset, @Param("limit") int limit);
 
     // ---- 标签 ----
 

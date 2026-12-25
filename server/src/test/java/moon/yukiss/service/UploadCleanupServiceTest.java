@@ -25,6 +25,7 @@ class UploadCleanupServiceTest {
     private static final String ARTICLE_IMAGE = "22222222-2222-2222-2222-222222222222.jpg";
     private static final String ORPHAN = "33333333-3333-3333-3333-333333333333.webp";
     private static final String RECENT_ORPHAN = "44444444-4444-4444-4444-444444444444.gif";
+    private static final String COVER = "55555555-5555-5555-5555-555555555555.png";
     private static final String NOT_OURS = "readme.txt";
 
     @TempDir
@@ -36,17 +37,20 @@ class UploadCleanupServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         referenceMapper = mock(UploadReferenceMapper.class);
-        service = new UploadCleanupService(uploadDir, referenceMapper, new MutableClock(NOW));
+        service = new UploadCleanupService(new UploadStorage(uploadDir), referenceMapper, new MutableClock(NOW));
 
         Instant old = NOW.minus(Duration.ofDays(3));
         createFile(AVATAR, old);
         createFile(ARTICLE_IMAGE, old);
         createFile(ORPHAN, old);
+        createFile("480/" + ORPHAN, old);
+        createFile(COVER, old);
         createFile(NOT_OURS, old);
         createFile(RECENT_ORPHAN, NOW.minus(Duration.ofHours(2)));
 
         // 头像可能保存为完整地址，文章中为 Markdown 图片语法
         when(referenceMapper.findAvatarUrls()).thenReturn(List.of("http://localhost:4000/uploads/" + AVATAR));
+        when(referenceMapper.findSiteImages()).thenReturn(List.of("/uploads/" + COVER));
         when(referenceMapper.findArticleContents())
                 .thenReturn(List.of("正文\n\n![配图](/uploads/" + ARTICLE_IMAGE + ")\n"));
     }
@@ -57,6 +61,9 @@ class UploadCleanupServiceTest {
 
         assertEquals(1, deleted);
         assertFalse(Files.exists(uploadDir.resolve(ORPHAN)));
+        // 小图跟着原图一起删
+        assertFalse(Files.exists(uploadDir.resolve("480").resolve(ORPHAN)));
+        assertTrue(Files.exists(uploadDir.resolve(COVER)));
         assertTrue(Files.exists(uploadDir.resolve(AVATAR)));
         assertTrue(Files.exists(uploadDir.resolve(ARTICLE_IMAGE)));
         // 24 小时内上传的文件可能属于尚未保存的草稿
@@ -68,12 +75,13 @@ class UploadCleanupServiceTest {
     @Test
     void missingUploadDirectoryIsNotAnError() throws Exception {
         UploadCleanupService missing = new UploadCleanupService(
-                uploadDir.resolve("does-not-exist"), referenceMapper, new MutableClock(NOW));
+                new UploadStorage(uploadDir.resolve("does-not-exist")), referenceMapper, new MutableClock(NOW));
 
         assertEquals(0, missing.cleanup());
     }
 
     private void createFile(String name, Instant modified) throws Exception {
+        Files.createDirectories(uploadDir.resolve(name).getParent());
         Path file = Files.writeString(uploadDir.resolve(name), "x");
         Files.setLastModifiedTime(file, FileTime.from(modified));
     }

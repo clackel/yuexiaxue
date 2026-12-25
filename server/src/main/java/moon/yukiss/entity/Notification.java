@@ -12,6 +12,8 @@ public class Notification {
     public static final String TYPE_COMMENT_LIKE = "comment_like";
     public static final String TYPE_FOLLOW = "follow";
     public static final String TYPE_MENTION = "mention";
+    /** AI 账号写好了草稿，等主人确认 */
+    public static final String TYPE_AI_DRAFT = "ai_draft";
 
     private Integer id;
     private String type;

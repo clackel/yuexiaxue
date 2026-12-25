@@ -38,10 +38,6 @@ public class PasswordHasher {
         return constantTimeEquals(expected, actual);
     }
 
-    public boolean needsUpgrade(String stored) {
-        return stored == null || !stored.startsWith(PREFIX + "$");
-    }
-
     public void validatePassword(String password) {
         if (password == null || password.length() < 8) {
             throw new BusinessException("密码至少需要 8 位");

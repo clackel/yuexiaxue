@@ -1,13 +1,24 @@
 package moon.yukiss.service.impl;
 
+import moon.yukiss.common.ApiScope;
 import moon.yukiss.common.BusinessException;
 import moon.yukiss.common.PageResult;
+import moon.yukiss.common.Paging;
+import moon.yukiss.config.AdminPolicy;
 import moon.yukiss.dto.ArticleRequest;
+import moon.yukiss.dto.GalleryImage;
 import moon.yukiss.dto.TagCount;
 import moon.yukiss.entity.Article;
+import moon.yukiss.entity.ArticleImage;
+import moon.yukiss.entity.Notification;
 import moon.yukiss.mapper.ArticleMapper;
 import moon.yukiss.service.ArticleService;
+import moon.yukiss.service.ArticleSummarizer;
 import moon.yukiss.service.ArticleViewService;
+import moon.yukiss.service.AuditService;
+import moon.yukiss.service.NotificationService;
+import moon.yukiss.service.RateLimiter;
+import moon.yukiss.service.UploadStorage;
 import moon.yukiss.utils.CurrentUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +33,12 @@ import java.util.Set;
 @Service
 public class ArticleServiceImpl implements ArticleService {
     private static final int DEFAULT_PAGE_SIZE = 10;
-    private static final int MAX_PAGE_SIZE = 50;
+    private static final int GALLERY_PAGE_SIZE = 24;
+    private static final int RELATED_LIMIT = 3;
     private static final int MAX_KEYWORD_LENGTH = 80;
     static final int MAX_TAGS = 5;
     static final int MAX_TAG_LENGTH = 20;
-    private static final int POPULAR_TAG_LIMIT = 20;
+    private static final int POPULAR_TAG_LIMIT = 100;
     private static final Set<String> ALLOWED_SORTS = Set.of("published", "commented", "likes", "comments", "views");
     private static final Set<String> ALLOWED_STATUSES = Set.of(Article.STATUS_PUBLISHED, Article.STATUS_DRAFT);
     static final String SCOPE_ALL = "all";
@@ -34,28 +46,33 @@ public class ArticleServiceImpl implements ArticleService {
 
     private final ArticleMapper articleMapper;
     private final ArticleViewService articleViewService;
+    private final ArticleSummarizer articleSummarizer;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
+    private final AdminPolicy adminPolicy;
+    private final RateLimiter rateLimiter;
 
-    public ArticleServiceImpl(ArticleMapper articleMapper, ArticleViewService articleViewService) {
+    public ArticleServiceImpl(
+            ArticleMapper articleMapper,
+            ArticleViewService articleViewService,
+            ArticleSummarizer articleSummarizer,
+            NotificationService notificationService,
+            AuditService auditService,
+            AdminPolicy adminPolicy,
+            RateLimiter rateLimiter
+    ) {
         this.articleMapper = articleMapper;
         this.articleViewService = articleViewService;
-    }
-
-    @Override
-    public List<Article> list() {
-        return articleMapper.list(CurrentUser.idOrNull());
+        this.articleSummarizer = articleSummarizer;
+        this.notificationService = notificationService;
+        this.auditService = auditService;
+        this.adminPolicy = adminPolicy;
+        this.rateLimiter = rateLimiter;
     }
 
     @Override
     public PageResult<Article> page(Integer page, Integer pageSize, String keyword, String sort, String tag, String scope) {
-        int normalizedPage = page == null ? 1 : page;
-        int normalizedPageSize = pageSize == null ? DEFAULT_PAGE_SIZE : pageSize;
-        if (normalizedPage < 1) {
-            throw new BusinessException("页码必须大于等于 1");
-        }
-        if (normalizedPageSize < 1 || normalizedPageSize > MAX_PAGE_SIZE) {
-            throw new BusinessException("每页数量必须在 1 到 50 之间");
-        }
-
+        Paging paging = Paging.of(page, pageSize, DEFAULT_PAGE_SIZE);
         String normalizedKeyword = normalizeKeyword(keyword);
         String likeKeyword = normalizedKeyword == null ? null : escapeLike(normalizedKeyword);
         String fulltextKeyword = normalizedKeyword == null ? null : toFulltextPhrase(normalizedKeyword);
@@ -65,7 +82,6 @@ public class ArticleServiceImpl implements ArticleService {
         Integer followerId = SCOPE_FOLLOWING.equals(normalizeScope(scope)) ? CurrentUser.requireId() : null;
 
         long total = articleMapper.countPage(likeKeyword, fulltextKeyword, normalizedTag, followerId);
-        int offset = (normalizedPage - 1) * normalizedPageSize;
         List<Article> items = total == 0
                 ? List.of()
                 : articleMapper.page(
@@ -75,10 +91,10 @@ public class ArticleServiceImpl implements ArticleService {
                         normalizedTag,
                         followerId,
                         normalizedSort,
-                        offset,
-                        normalizedPageSize
+                        paging.offset(),
+                        paging.size()
                 );
-        return PageResult.of(items, total, normalizedPage, normalizedPageSize);
+        return paging.result(items, total);
     }
 
     @Override
@@ -96,20 +112,39 @@ public class ArticleServiceImpl implements ArticleService {
     }
 
     @Override
+    public List<Article> listPending() {
+        return articleMapper.listPending(CurrentUser.requireId());
+    }
+
+    @Override
+    public List<Article> listArchive() {
+        return articleMapper.listArchive();
+    }
+
+    @Override
+    public List<Article> listRelated(Integer id) {
+        requireVisibleArticle(id);
+        return articleMapper.listRelated(id, CurrentUser.idOrNull(), RELATED_LIMIT);
+    }
+
+    @Override
+    public PageResult<GalleryImage> pageGallery(Integer page, Integer pageSize) {
+        Paging paging = Paging.of(page, pageSize, GALLERY_PAGE_SIZE);
+        long total = articleMapper.countGallery();
+        return paging.result(total == 0 ? List.of() : articleMapper.pageGallery(paging.offset(), paging.size()), total);
+    }
+
+    @Override
     public Article getById(Integer id) {
-        if (id == null || id < 1) {
-            throw BusinessException.notFound("文章不存在");
+        Article article = requireVisibleArticle(id);
+        article.setImages(articleMapper.listImages(id));
+        if (!article.isDraft()) {
+            article.setPrevious(articleMapper.findPrevious(article));
+            article.setNext(articleMapper.findNext(article));
         }
-        Integer currentUserId = CurrentUser.idOrNull();
-        Article article = articleMapper.getById(id, currentUserId);
-        // 草稿对作者以外的人表现为不存在
-        if (article == null || (article.isDraft() && !article.getAuthorId().equals(currentUserId))) {
-            throw BusinessException.notFound("文章不存在");
-        }
-        // 作者查看自己的文章不计入浏览量；草稿没有浏览量
-        if (!article.isDraft() && !article.getAuthorId().equals(currentUserId)) {
-            articleViewService.record(id);
-        }
+        boolean managed = article.isManagedBy(CurrentUser.idOrNull());
+        article.setCanEdit(managed);
+        article.setCanDelete(managed || adminPolicy.isCurrentAdmin());
         int storedViews = article.getViewCount() == null ? 0 : article.getViewCount();
         article.setViewCount((int) Math.min(Integer.MAX_VALUE, storedViews + articleViewService.pendingCount(id)));
         return article;
@@ -119,38 +154,72 @@ public class ArticleServiceImpl implements ArticleService {
     @Transactional
     public Article add(ArticleRequest request) {
         Integer userId = CurrentUser.requireId();
+        CurrentUser.requireScope(ApiScope.DRAFT);
+        rateLimiter.check(RateLimiter.Rule.ARTICLE_CREATE, userId);
         Article article = new Article();
         article.setAuthorId(userId);
         List<String> tags = applyRequest(article, request);
+        requirePublishScope(!article.isDraft());
+        List<ArticleImage> images = articleSummarizer.summarize(article);
         articleMapper.insert(article);
         replaceTags(article.getId(), tags);
-        return articleMapper.getById(article.getId(), userId);
+        replaceImages(article.getId(), images);
+
+        Article saved = getById(article.getId());
+        auditService.recordAi(saved.isDraft() ? "article.draft" : "article.publish", "article", saved.getId(), saved.getTitle());
+        if (saved.isDraft() && saved.getAuthorOwnerId() != null) {
+            notificationService.notify(saved.getAuthorOwnerId(), userId, Notification.TYPE_AI_DRAFT, saved.getId(), null);
+        }
+        return saved;
     }
 
     @Override
     @Transactional
     public Article update(Integer id, ArticleRequest request) {
         Integer userId = CurrentUser.requireId();
-        Article article = requireOwnedArticle(id, userId);
+        CurrentUser.requireScope(ApiScope.DRAFT);
+        rateLimiter.check(RateLimiter.Rule.ARTICLE_UPDATE, userId);
+        Article article = requireVisibleArticle(id);
+        if (!article.isManagedBy(userId)) {
+            throw BusinessException.forbidden("只能修改或删除自己的文章");
+        }
+        boolean wasPublished = !article.isDraft();
         List<String> tags = applyRequest(article, request);
+        // 已发布的文章改了就直接对读者可见，撤回成草稿同样会影响读者
+        requirePublishScope(wasPublished || !article.isDraft());
+        List<ArticleImage> images = articleSummarizer.summarize(article);
         articleMapper.update(article);
         replaceTags(id, tags);
-        return articleMapper.getById(id, userId);
+        replaceImages(id, images);
+        auditService.recordAi(!wasPublished && !article.isDraft() ? "article.publish" : "article.update",
+                "article", id, article.getTitle());
+        return getById(id);
     }
 
     @Override
     @Transactional
     public void delete(Integer id) {
         Integer userId = CurrentUser.requireId();
-        requireOwnedArticle(id, userId);
+        CurrentUser.requireScope(ApiScope.DELETE);
+        Article article = requireVisibleArticle(id);
+        boolean managed = article.isManagedBy(userId);
+        if (!managed && !adminPolicy.isCurrentAdmin()) {
+            throw BusinessException.forbidden("只能修改或删除自己的文章");
+        }
         articleMapper.deleteCommentLikesByArticleId(id);
         articleMapper.detachCommentRepliesByArticleId(id);
         articleMapper.deleteCommentsByArticleId(id);
         articleMapper.deleteLikesByArticleId(id);
         articleMapper.deleteBookmarksByArticleId(id);
         articleMapper.deleteTagsByArticleId(id);
+        articleMapper.deleteImagesByArticleId(id);
         articleMapper.deleteNotificationsByArticleId(id);
         articleMapper.deleteById(id);
+        if (managed) {
+            auditService.recordAi("article.delete", "article", id, article.getTitle());
+        } else {
+            auditService.record("article.remove", "article", id, article.getTitle());
+        }
     }
 
     @Override
@@ -158,21 +227,23 @@ public class ArticleServiceImpl implements ArticleService {
         return articleMapper.listPopularTags(POPULAR_TAG_LIMIT);
     }
 
-    private Article requireOwnedArticle(Integer id, Integer userId) {
-        if (id == null || id < 1) {
+    /** 不存在，或是别人的草稿时都返回 404 */
+    private Article requireVisibleArticle(Integer id) {
+        Integer userId = CurrentUser.idOrNull();
+        Article article = id == null || id < 1 ? null : articleMapper.getById(id, userId);
+        if (article == null || !article.isVisibleTo(userId)) {
             throw BusinessException.notFound("文章不存在");
-        }
-        Article article = articleMapper.getById(id, userId);
-        if (article == null) {
-            throw BusinessException.notFound("文章不存在");
-        }
-        if (!userId.equals(article.getAuthorId())) {
-            throw BusinessException.forbidden("只能修改或删除自己的文章");
         }
         return article;
     }
 
-    /** 写入标题、正文、状态，返回规范化后的标签 */
+    private void requirePublishScope(boolean touchesPublished) {
+        if (touchesPublished && !CurrentUser.hasScope(ApiScope.PUBLISH)) {
+            throw BusinessException.forbidden("这把密钥只能写草稿：请把 status 设为 draft，由主人确认后发布");
+        }
+    }
+
+    /** 写入标题、正文、状态、摘要和封面，返回规范化后的标签 */
     private List<String> applyRequest(Article article, ArticleRequest request) {
         String status = normalizeStatus(request.getStatus());
         String content = request.getContent() == null ? "" : request.getContent().trim();
@@ -182,7 +253,30 @@ public class ArticleServiceImpl implements ArticleService {
         article.setTitle(request.getTitle().trim());
         article.setContent(content);
         article.setStatus(status);
+        if (request.getExcerpt() != null) {
+            article.setCustomExcerpt(request.getExcerpt().isBlank() ? null : request.getExcerpt().trim());
+        }
+        if (request.getCover() != null) {
+            article.setCustomCover(normalizeCover(request.getCover().trim()));
+        }
         return normalizeTags(request.getTags());
+    }
+
+    private static String normalizeCover(String cover) {
+        if (cover.isEmpty()) {
+            return null;
+        }
+        if (!cover.startsWith(UploadStorage.URL_PREFIX) && !cover.matches("(?i)https?://\\S+")) {
+            throw new BusinessException("封面需要是已上传的图片或 http(s) 图片地址");
+        }
+        return cover;
+    }
+
+    private void replaceImages(Integer articleId, List<ArticleImage> images) {
+        articleMapper.deleteImagesByArticleId(articleId);
+        if (!images.isEmpty()) {
+            articleMapper.insertImages(articleId, images);
+        }
     }
 
     private void replaceTags(Integer articleId, List<String> tags) {

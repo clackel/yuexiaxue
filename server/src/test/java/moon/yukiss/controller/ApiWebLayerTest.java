@@ -5,9 +5,12 @@ import moon.yukiss.common.GlobalExceptionHandler;
 import moon.yukiss.common.PageResult;
 import moon.yukiss.interceptors.LoginInterceptor;
 import moon.yukiss.mapper.UserMapper;
+import moon.yukiss.service.ApiKeyService;
 import moon.yukiss.service.ArticleCommentService;
 import moon.yukiss.service.ArticleService;
+import moon.yukiss.service.ArticleViewService;
 import moon.yukiss.service.NotificationService;
+import moon.yukiss.service.RateLimiter;
 import moon.yukiss.utils.JwtUtils;
 import moon.yukiss.utils.ThreadLocalUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -16,8 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.ObjectMapper;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -54,16 +57,17 @@ class ApiWebLayerTest {
         notificationService = mock(NotificationService.class);
         JwtUtils jwtUtils = mock(JwtUtils.class);
         UserMapper userMapper = mock(UserMapper.class);
-        when(jwtUtils.parseToken(TOKEN)).thenReturn(Map.of("id", 7, JwtUtils.ISSUED_AT_CLAIM, ISSUED_AT));
+        when(jwtUtils.parse(TOKEN)).thenReturn(new JwtUtils.ParsedToken(
+                Map.of("id", 7, JwtUtils.ISSUED_AT_CLAIM, ISSUED_AT), new Date()));
         when(userMapper.isTokenActive(7, ISSUED_AT)).thenReturn(true);
 
         mockMvc = MockMvcBuilders
                 .standaloneSetup(
-                        new ArticleController(articleService),
+                        new ArticleController(articleService, mock(ArticleViewService.class)),
                         new ArticleCommentController(commentService),
                         new NotificationController(notificationService)
                 )
-                .addInterceptors(new LoginInterceptor(jwtUtils, userMapper, new ObjectMapper()))
+                .addInterceptors(new LoginInterceptor(jwtUtils, userMapper, mock(ApiKeyService.class), new RateLimiter()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

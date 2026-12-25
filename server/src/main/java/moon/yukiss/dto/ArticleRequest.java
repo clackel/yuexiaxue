@@ -21,4 +21,12 @@ public class ArticleRequest {
 
     @Size(max = 5, message = "每篇文章最多 5 个标签")
     private List<String> tags;
+
+    /** 修改时不传表示保持不变，传空字符串表示清空、改回自动摘要 */
+    @Size(max = 200, message = "摘要不能超过 200 个字符")
+    private String excerpt;
+
+    /** 修改时不传表示保持不变，传空字符串表示清空、改用正文第一张图 */
+    @Size(max = 255, message = "封面地址不能超过 255 个字符")
+    private String cover;
 }
