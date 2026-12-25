@@ -1,3 +1,5 @@
 dist
 coverage
+e2e-results
+e2e-report
 package-lock.json

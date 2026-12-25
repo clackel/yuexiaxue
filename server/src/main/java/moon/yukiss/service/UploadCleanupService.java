@@ -4,14 +4,12 @@ import moon.yukiss.mapper.UploadReferenceMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,29 +21,28 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * 定期删除不再被头像或文章引用的上传图片（换头像留下的旧图、插入后又删掉的文章配图等）。
+ * 定期删除不再被头像、文章或站点外观引用的上传图片（换头像留下的旧图、插入后又删掉的文章配图等），
+ * 连同它们的小图一起删除。
  * 只处理由上传接口生成的文件名（UUID + 图片扩展名），并跳过最近上传的文件，
  * 避免误删正在编辑、尚未保存的文章里的图片。
  */
 @Service
 public class UploadCleanupService {
     static final Duration GRACE_PERIOD = Duration.ofHours(24);
-    private static final String FILE_NAME = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(?:jpg|png|gif|webp)";
-    private static final Pattern MANAGED_FILE = Pattern.compile("^" + FILE_NAME + "$");
-    private static final Pattern UPLOAD_REFERENCE = Pattern.compile("/uploads/(" + FILE_NAME + ")");
+    private static final Pattern UPLOAD_REFERENCE = Pattern.compile("/uploads/(?:\\d+/)?(" + UploadStorage.FILE_NAME + ")");
     private static final Logger log = LoggerFactory.getLogger(UploadCleanupService.class);
 
-    private final Path uploadDir;
+    private final UploadStorage storage;
     private final UploadReferenceMapper referenceMapper;
     private final Clock clock;
 
     @Autowired
-    public UploadCleanupService(@Value("${app.upload.dir}") String uploadDir, UploadReferenceMapper referenceMapper) {
-        this(Paths.get(uploadDir).toAbsolutePath().normalize(), referenceMapper, Clock.systemUTC());
+    public UploadCleanupService(UploadStorage storage, UploadReferenceMapper referenceMapper) {
+        this(storage, referenceMapper, Clock.systemUTC());
     }
 
-    UploadCleanupService(Path uploadDir, UploadReferenceMapper referenceMapper, Clock clock) {
-        this.uploadDir = uploadDir;
+    UploadCleanupService(UploadStorage storage, UploadReferenceMapper referenceMapper, Clock clock) {
+        this.storage = storage;
         this.referenceMapper = referenceMapper;
         this.clock = clock;
     }
@@ -56,7 +53,7 @@ public class UploadCleanupService {
         try {
             int deleted = cleanup();
             if (deleted > 0) {
-                log.info("Removed {} unreferenced upload(s) from {}", deleted, uploadDir);
+                log.info("Removed {} unreferenced upload(s) from {}", deleted, storage.directory());
             }
         } catch (IOException ex) {
             log.warn("Upload cleanup failed", ex);
@@ -65,6 +62,7 @@ public class UploadCleanupService {
 
     /** 返回删除的文件数 */
     public int cleanup() throws IOException {
+        Path uploadDir = storage.directory();
         if (!Files.isDirectory(uploadDir)) {
             return 0;
         }
@@ -75,14 +73,13 @@ public class UploadCleanupService {
             for (Path file : files.toList()) {
                 String name = file.getFileName().toString();
                 if (!Files.isRegularFile(file)
-                        || !MANAGED_FILE.matcher(name).matches()
+                        || !UploadStorage.MANAGED_FILE.matcher(name).matches()
                         || referenced.contains(name)
                         || !Files.getLastModifiedTime(file).toInstant().isBefore(cutoff)) {
                     continue;
                 }
-                if (Files.deleteIfExists(file)) {
-                    deleted++;
-                }
+                storage.delete(name);
+                deleted++;
             }
         }
         return deleted;
@@ -92,6 +89,8 @@ public class UploadCleanupService {
         Set<String> names = new HashSet<>();
         addReferences(names, referenceMapper.findAvatarUrls());
         addReferences(names, referenceMapper.findArticleContents());
+        addReferences(names, referenceMapper.findArticleCovers());
+        addReferences(names, referenceMapper.findSiteImages());
         return names;
     }
 

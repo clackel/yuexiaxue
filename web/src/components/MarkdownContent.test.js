@@ -12,6 +12,6 @@ describe('MarkdownContent', () => {
 
     expect(wrapper.find('h2').text()).toBe('小标题')
     expect(wrapper.find('script').exists()).toBe(false)
-    expect(wrapper.classes()).toContain('markdown-body')
+    expect(wrapper.classes()).toContain('prose')
   })
 })

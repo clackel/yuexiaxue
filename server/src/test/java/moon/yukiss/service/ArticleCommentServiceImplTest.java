@@ -3,6 +3,7 @@ package moon.yukiss.service;
 import moon.yukiss.common.BusinessException;
 import moon.yukiss.common.LikeResult;
 import moon.yukiss.common.PageResult;
+import moon.yukiss.config.AdminPolicy;
 import moon.yukiss.dto.CommentRequest;
 import moon.yukiss.dto.MentionedUser;
 import moon.yukiss.entity.Article;
@@ -46,7 +47,15 @@ class ArticleCommentServiceImplTest {
         articleMapper = mock(ArticleMapper.class);
         userMapper = mock(UserMapper.class);
         notificationService = mock(NotificationService.class);
-        commentService = new ArticleCommentServiceImpl(commentMapper, articleMapper, userMapper, notificationService);
+        commentService = new ArticleCommentServiceImpl(
+                commentMapper,
+                articleMapper,
+                userMapper,
+                notificationService,
+                mock(AuditService.class),
+                new AdminPolicy("boss"),
+                new RateLimiter()
+        );
         ThreadLocalUtil.set(Map.of("id", 7));
     }
 

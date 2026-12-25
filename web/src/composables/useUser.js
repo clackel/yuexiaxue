@@ -1,17 +1,16 @@
-import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, ref } from 'vue'
+import { toast } from '../components/ui/toast'
 import request, { apiData } from '../utils/request'
 import { normalizeUserMedia } from '../utils/media'
 
 const token = ref(localStorage.getItem('token') || '')
 const userInfo = ref(normalizeUserMedia(parseStoredUser()))
+const isAdmin = computed(() => Boolean(token.value && userInfo.value?.admin))
 const showAuthDialog = ref(false)
 const isLoginMode = ref(true)
-const authForm = ref({ username: '', password: '', nickname: '', email: '' })
+const authForm = ref({ username: '', password: '', nickname: '', inviteCode: '' })
 const authLoading = ref(false)
 const authRedirect = ref('')
-
-let authExpiredListenerBound = false
 
 function parseStoredUser() {
   try {
@@ -49,13 +48,9 @@ function clearSession() {
   localStorage.removeItem('user')
 }
 
-function bindAuthExpiredListener() {
-  if (authExpiredListenerBound || typeof window === 'undefined') return
-  window.addEventListener('yukiss:auth-expired', clearSession)
-  authExpiredListenerBound = true
-}
-
-bindAuthExpiredListener()
+// request.js 发现登录失效或收到续期的 token 时通知这里
+window.addEventListener('yukiss:auth-expired', clearSession)
+window.addEventListener('yukiss:token-renewed', (event) => saveToken(event.detail))
 
 export function useUser() {
   const openAuth = (mode = 'login', redirect = '') => {
@@ -85,9 +80,9 @@ export function useUser() {
         })
       )
       saveSession(data.token, data.user)
-      ElMessage.success('登录成功')
+      toast.success('登录成功')
       showAuthDialog.value = false
-      authForm.value = { username: '', password: '', nickname: '', email: '' }
+      authForm.value = { username: '', password: '', nickname: '', inviteCode: '' }
       return data.user
     } finally {
       authLoading.value = false
@@ -98,7 +93,7 @@ export function useUser() {
     authLoading.value = true
     try {
       await request.post('/user/register', authForm.value)
-      ElMessage.success('注册成功，现在可以登录了')
+      toast.success('注册成功，现在可以登录了')
       isLoginMode.value = true
       authForm.value.password = ''
     } finally {
@@ -115,12 +110,13 @@ export function useUser() {
 
   const doLogout = () => {
     clearSession()
-    ElMessage.success('已退出登录')
+    toast.success('已退出登录')
   }
 
   return {
     token,
     userInfo,
+    isAdmin,
     showAuthDialog,
     isLoginMode,
     authForm,

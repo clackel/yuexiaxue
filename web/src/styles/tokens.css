@@ -1,0 +1,84 @@
+/* 全站唯一的颜色、字号、间距来源。换配色只改这个文件。 */
+:root {
+  /* 白天：雪地 */
+  --bg: #fafbfe;
+  --surface: #ffffff;
+  --surface-2: #eff3fa;
+  --ink: #1b2545;
+  --ink-2: #4f5a79;
+  --ink-3: #5f6987;
+  --line: #e0e6f1;
+  --line-strong: #c3cde0;
+  --accent: #2b57a7;
+  --accent-hover: #1f4488;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6eefb;
+  --moon-lit: #f7dd8e;
+  --moon-dim: #33437a;
+  --moon-mark: #b98a1f;
+  --danger: #b3372f;
+  --danger-soft: #fbeae8;
+  --overlay: rgb(18 26 54 / 0.45);
+  --cover-tint: transparent;
+  --hill-far: #eaf0f9;
+  --hill-near: #f3f7fd;
+  --hill-tree: #b9c7de;
+  --star: transparent;
+
+  --font:
+    system-ui, -apple-system, 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Microsoft YaHei',
+    sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: clamp(28px, 4.4vw, 38px);
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 20px;
+
+  --page: 1120px;
+  --column: 700px;
+  --gutter: clamp(16px, 4vw, 32px);
+  --nav-height: 64px;
+
+  --shadow-pop: 0 12px 32px rgb(27 37 69 / 0.14);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  color-scheme: light;
+}
+
+/* 夜里：月夜 */
+:root[data-theme='dark'] {
+  --bg: #0f1529;
+  --surface: #171f39;
+  --surface-2: #1e2847;
+  --ink: #e8ecf8;
+  --ink-2: #b1bbd6;
+  --ink-3: #939ebd;
+  --line: #28335a;
+  --line-strong: #3d4a77;
+  --accent: #9cbcf7;
+  --accent-hover: #bdd3fb;
+  --accent-ink: #0f1529;
+  --accent-soft: #212e57;
+  --moon-lit: #f6e3a1;
+  --moon-dim: #34416e;
+  --moon-mark: #a88a3c;
+  --danger: #ff9c92;
+  --danger-soft: #3b2230;
+  --overlay: rgb(5 8 20 / 0.66);
+  --cover-tint: rgb(16 24 62 / 0.5);
+  --hill-far: #141c36;
+  --hill-near: #1a2443;
+  --hill-tree: #0b1022;
+  --star: #f6e3a1;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.45);
+
+  color-scheme: dark;
+}

@@ -8,7 +8,7 @@ if not defined BLOG_DB_PASSWORD if not exist "%BACKEND_DIR%\.env" (
     echo [WARN] BLOG_DB_PASSWORD is not set and server\.env was not found; copy server\.env.example to server\.env and fill in your database password.
 )
 
-title Yukiss Blog Launcher
+title Yuexiaxue Launcher
 
 if not exist "%BACKEND_DIR%\pom.xml" (
     echo [ERROR] Backend project not found: "%BACKEND_DIR%"
@@ -57,10 +57,10 @@ if not exist "%FRONTEND_DIR%\node_modules" (
 )
 
 echo [INFO] Starting backend at http://localhost:4000 ...
-start "Yukiss Blog - Backend" cmd /k "cd /d ""%BACKEND_DIR%"" && mvn clean spring-boot:run"
+start "Yuexiaxue - Backend" cmd /k "cd /d ""%BACKEND_DIR%"" && mvn clean spring-boot:run"
 
 echo [INFO] Starting frontend at http://127.0.0.1:3000 ...
-start "Yukiss Blog - Frontend" cmd /k "cd /d ""%FRONTEND_DIR%"" && npm run dev"
+start "Yuexiaxue - Frontend" cmd /k "cd /d ""%FRONTEND_DIR%"" && npm run dev"
 
 echo [OK] Frontend and backend were launched in separate windows.
 echo      Close those two windows to stop the services.

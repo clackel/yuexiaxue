@@ -30,6 +30,8 @@ public class ArticleComment {
     private String parentNickname;
     private Integer likeCount;
     private Boolean likedByMe;
+    /** 当前用户能否删除：评论者本人、文章作者（或 AI 作者的主人）、管理员 */
+    private Boolean canDelete;
     /** 分页接口中一级评论携带的全部回复，回复本身为空列表 */
     private List<ArticleComment> replies = new ArrayList<>();
     /** 正文中 @ 到的、仍然存在的用户 */

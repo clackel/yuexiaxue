@@ -6,6 +6,7 @@ const ACTION_TEXT = {
   comment_like: '赞了你的评论',
   follow: '关注了你',
   mention: '在评论中提到了你',
+  ai_draft: '写了一篇草稿，等你确认',
 }
 
 export function notificationText(notification) {

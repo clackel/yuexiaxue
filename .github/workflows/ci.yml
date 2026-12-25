@@ -1,27 +1,31 @@
 name: CI
 
+# 只手动运行：GitHub 仓库的 Actions 页 → CI → Run workflow，或 gh workflow run CI --ref <分支>
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
-    name: Backend (Maven)
-    runs-on: ubuntu-latest
+    name: Backend (unit + MySQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: server
-    # BlogBackendApplicationTests 会加载完整 Spring 上下文，提供一个 MySQL 以防连接池被提前初始化
     services:
-      mysql:
-        image: mysql:8.4
+      # 与线上相同的大版本
+      mysql: &mysql
+        image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: ci-password
-          MYSQL_DATABASE: my_blog_db
+          MYSQL_DATABASE: blog_test
         ports:
           - 3306:3306
         options: >-
@@ -30,30 +34,30 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      BLOG_DB_URL: jdbc:mysql://127.0.0.1:3306/my_blog_db?serverTimezone=GMT%2B8
-      BLOG_DB_USERNAME: root
-      BLOG_DB_PASSWORD: ci-password
-      BLOG_JWT_SECRET: ci-only-secret
+      # 集成测试会清空这个库里的所有表
+      BLOG_TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/blog_test?serverTimezone=GMT%2B8
+      BLOG_TEST_DB_USERNAME: root
+      BLOG_TEST_DB_PASSWORD: ci-password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with:
+        with: &java
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Test
-        run: mvn -B test
+      - run: mvn -B test
 
   frontend:
     name: Frontend (lint, test, build)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
+        with: &node
           node-version: '22'
           cache: npm
           cache-dependency-path: web/package-lock.json
@@ -62,3 +66,47 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+
+  e2e:
+    name: End to end (browser + Nginx)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql: *mysql
+    env:
+      E2E_DB_URL: jdbc:mysql://127.0.0.1:3306/blog_test?serverTimezone=GMT%2B8
+      E2E_DB_PASSWORD: ci-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: *java
+      - uses: actions/setup-node@v4
+        with: *node
+      - run: shellcheck -S warning deploy/*.sh deploy/yuexiaxue
+      - run: mvn -B -q -DskipTests package
+        working-directory: server
+      - run: npm ci && npm run build && npx playwright install --with-deps --only-shell chromium
+        working-directory: web
+      - run: npm run test:e2e
+        working-directory: web
+      - name: Nginx
+        env:
+          BLOG_DB_URL: ${{ env.E2E_DB_URL }}
+          BLOG_DB_USERNAME: root
+          BLOG_DB_PASSWORD: ${{ env.E2E_DB_PASSWORD }}
+          BLOG_WEB_INDEX: /var/www/yuexiaxue/index.html
+          BLOG_SITE_URL: https://blog.yukixs.space
+          BLOG_API_URL: https://blog.yukixs.space/api
+        run: |
+          java -jar server/target/blog-backend.jar > backend.log 2>&1 &
+          pid=$!
+          timeout 90 bash -c 'until curl -fs -o /dev/null http://127.0.0.1:4000/site; do sleep 1; done' || { cat backend.log; exit 1; }
+          sudo CI=true bash deploy/test-nginx.sh "$pid"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            web/e2e-report
+            web/e2e-results
+            backend.log

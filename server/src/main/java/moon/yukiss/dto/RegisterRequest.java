@@ -1,6 +1,5 @@
 package moon.yukiss.dto;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -19,7 +18,6 @@ public class RegisterRequest {
     @Size(max = 30, message = "昵称不能超过 30 个字符")
     private String nickname;
 
-    @Email(message = "请输入有效邮箱地址")
-    @Size(max = 120, message = "邮箱不能超过 120 个字符")
-    private String email;
+    @Size(max = 32, message = "邀请码不正确")
+    private String inviteCode;
 }
