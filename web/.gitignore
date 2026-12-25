@@ -15,3 +15,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.log
+
+# 端到端测试的产物
+e2e-results/
+e2e-report/

@@ -4,10 +4,11 @@
 # 并生成 /etc/yuexiaxue/blog.env（随机数据库密码和 JWT 密钥只保存在服务器上）。
 #
 # 用法（在本机仓库根目录）：
-#   ssh Acana 'sudo bash -s https://blog.yukixs.space' < deploy/setup-server.sh
+#   ssh Acana 'sudo bash -s https://blog.yukixs.space <站长用户名>' < deploy/setup-server.sh
 set -euo pipefail
 
 PUBLIC_ORIGIN="${1:-}"
+ADMIN_USERNAME="${2:-}"
 ENV_FILE=/etc/yuexiaxue/blog.env
 
 if [[ $EUID -ne 0 ]]; then
@@ -21,7 +22,7 @@ echo "==> 安装软件包"
 export DEBIAN_FRONTEND=noninteractive
 timedatectl set-timezone Asia/Shanghai
 apt-get update -qq
-apt-get install -y -qq openjdk-21-jdk-headless mysql-server nginx >/dev/null
+apt-get install -y -qq openjdk-21-jdk-headless mysql-server nginx rsync >/dev/null
 systemctl enable --now mysql nginx >/dev/null
 
 echo "==> 创建运行账号和目录"
@@ -55,17 +56,19 @@ BLOG_DB_URL=jdbc:mysql://localhost:3306/my_blog_db?serverTimezone=GMT%2B8
 BLOG_DB_USERNAME=yukiss_blog
 BLOG_DB_PASSWORD=${DB_PASSWORD}
 BLOG_JWT_SECRET=${JWT_SECRET}
-BLOG_JWT_EXPIRATION_HOURS=12
+BLOG_JWT_EXPIRATION_HOURS=720
 BLOG_UPLOAD_DIR=/var/lib/yuexiaxue/uploads
 BLOG_CORS_ALLOWED_ORIGINS=${PUBLIC_ORIGIN}
-BLOG_EMAIL_DEV_RETURN_CODE=false
+BLOG_SITE_URL=${PUBLIC_ORIGIN}
+BLOG_API_URL=${PUBLIC_ORIGIN}/api
+BLOG_WEB_INDEX=/var/www/yuexiaxue/index.html
+# 站长的用户名，多个用逗号分隔，修改后重启生效
+BLOG_ADMIN_USERNAMES=${ADMIN_USERNAME}
 BLOG_LOG_LEVEL=info
 EOF
     unset DB_PASSWORD JWT_SECRET
 fi
 
-# 旧版本生成的配置文件可能缺少后来新增的变量，这里只补缺、不覆盖
-grep -q '^BLOG_LOG_LEVEL=' "$ENV_FILE" || echo 'BLOG_LOG_LEVEL=info' >>"$ENV_FILE"
 chown root:yukiss "$ENV_FILE"
 chmod 640 "$ENV_FILE"
 

@@ -2,7 +2,7 @@
   <div class="empty">
     <img v-if="image" :src="image" alt="" class="empty-image" />
     <MoonMark v-else :size="56" />
-    <p>{{ text }}</p>
+    <component :is="heading ? 'h1' : 'p'">{{ text }}</component>
     <slot />
   </div>
 </template>
@@ -13,6 +13,8 @@ import MoonMark from '../MoonMark.vue'
 defineProps({
   text: { type: String, required: true },
   image: { type: String, default: '' },
+  // 整页只有这句话时作为页面标题
+  heading: { type: Boolean, default: false },
 })
 </script>
 
@@ -24,6 +26,11 @@ defineProps({
   gap: 16px;
   color: var(--ink-2);
   text-align: center;
+}
+
+h1 {
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .empty-image {

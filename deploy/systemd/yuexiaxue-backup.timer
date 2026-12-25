@@ -1,0 +1,10 @@
+[Unit]
+Description=月下雪 daily backup
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+# 到点时服务器没开机，开机后补做一次
+Persistent=true
+
+[Install]
+WantedBy=timers.target

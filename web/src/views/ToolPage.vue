@@ -8,7 +8,7 @@
       </header>
       <component :is="component" :key="tool.name" />
     </template>
-    <UiEmpty v-else text="没有这个小工具"><UiButton to="/tools">看看有哪些</UiButton></UiEmpty>
+    <UiEmpty v-else heading text="没有这个小工具"><UiButton to="/tools">看看有哪些</UiButton></UiEmpty>
   </div>
 </template>
 

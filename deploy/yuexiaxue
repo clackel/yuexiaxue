@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# 月下雪 的日常维护命令，由 deploy/remote-install.sh 安装到服务器的 /usr/local/bin/yuexiaxue。
+# 用 sudo 运行；不带参数时显示用法。
+set -euo pipefail
+
+ENV_FILE="${ENV_FILE:-/etc/yuexiaxue/blog.env}"
+APP_DIR="${APP_DIR:-/opt/yuexiaxue}"
+WEB_DIR="${WEB_DIR:-/var/www/yuexiaxue}"
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/yuexiaxue}"
+NGINX_SITE="${NGINX_SITE:-/etc/nginx/sites-available/yuexiaxue}"
+NGINX_LINK="${NGINX_LINK:-/etc/nginx/sites-enabled/yuexiaxue}"
+UNIT="${UNIT:-/etc/systemd/system/yuexiaxue.service}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:4000/articles/tags}"
+SERVICE=yuexiaxue
+KEEP_DAYS=14
+# root 通过本机 socket 登录 MySQL，不需要密码
+read -ra MYSQL <<<"${MYSQL:-mysql}"
+read -ra MYSQLDUMP <<<"${MYSQLDUMP:-mysqldump}"
+
+usage() {
+    cat <<'TEXT'
+用法：sudo yuexiaxue <命令>
+
+  backup [备注]           立刻备份数据库和图片（每天凌晨也会自动执行，保留 14 天）
+  backups                 列出已有的备份
+  verify [备份]           把备份恢复到临时库检查一遍，不影响线上；不写备份名则用最新的
+  restore <备份>          用备份覆盖线上的数据库和图片，执行前会再备份一次
+  rollback                换回上一个部署的版本；再执行一次就换回来。不改动数据
+  reset-password <用户名> 生成重置密码链接，站长自己忘记密码时用
+  health                  检查后端是否正常
+TEXT
+}
+
+fail() {
+    echo "!! $*" >&2
+    exit 1
+}
+
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+sha256() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d ' ' -f 1; }
+
+load_env() {
+    [[ -r $ENV_FILE ]] || fail "读不到 $ENV_FILE，请用 sudo 运行"
+    DB=$(env_value BLOG_DB_URL | sed -E 's#^.*/([^/?]+)(\?.*)?$#\1#')
+    UPLOADS=$(env_value BLOG_UPLOAD_DIR)
+    [[ $DB =~ ^[A-Za-z0-9_]+$ ]] || fail "看不懂 BLOG_DB_URL 里的数据库名"
+    [[ -d $UPLOADS ]] || fail "图片目录不存在：$UPLOADS"
+}
+
+# 参数可以是备份名，留空表示最新的一个
+find_backup() {
+    local name="${1:-$(latest_backup)}"
+    [[ -n $name && $name != */* && -f $BACKUP_DIR/$name/db.sql.gz ]] || fail "没有这个备份：${name:-（空）}"
+    echo "$BACKUP_DIR/$name"
+}
+list_backups() { [[ ! -d $BACKUP_DIR ]] || find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort; }
+latest_backup() { list_backups | tail -n 1 | sed 's#.*/##'; }
+
+backup() {
+    local label="${1:-}" name target previous
+    [[ $label =~ ^[A-Za-z0-9-]*$ ]] || fail "备注只能用字母、数字和 -"
+    load_env
+    name="$(date +%Y%m%d-%H%M%S)${label:+-$label}"
+    target="$BACKUP_DIR/.$name.partial"
+    umask 077
+    mkdir -p "$target"
+    previous=$(latest_backup)
+
+    "${MYSQLDUMP[@]}" --single-transaction --no-tablespaces --set-gtid-purged=OFF --hex-blob "$DB" | gzip >"$target/db.sql.gz"
+    gzip -dc "$target/db.sql.gz" | tail -n 1 | grep -q '^-- Dump completed' || fail "数据库没有导出完整"
+    # 和上一个备份相同的图片只存一份
+    rsync -a ${previous:+--link-dest="$BACKUP_DIR/$previous/uploads"} "$UPLOADS/" "$target/uploads/"
+    # 全部成功后才改成正式名字，中断留下的 .partial 不会被当成备份
+    mv "$target" "$BACKUP_DIR/$name"
+    touch "$BACKUP_DIR/$name"
+
+    find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d \( -name '20*' -o -name '.20*.partial' \) -mtime +$KEEP_DAYS -exec rm -rf {} +
+    echo "==> 已备份：$name（$(du -sh "$BACKUP_DIR/$name" | cut -f 1)）"
+}
+
+# $1 备份目录  $2 数据库名；会清空这个库
+load_dump() {
+    "${MYSQL[@]}" -e "DROP DATABASE IF EXISTS \`$2\`; CREATE DATABASE \`$2\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+    # 全文索引要在关闭停用词时建立，否则含 a、in 等字母组合的内容搜不到
+    { echo 'SET SESSION innodb_ft_enable_stopword = OFF;'; gzip -dc "$1/db.sql.gz"; } | "${MYSQL[@]}" "$2"
+}
+
+verify() {
+    local dir check table restored live
+    load_env
+    dir=$(find_backup "${1:-}")
+    check="${DB}_verify"
+    load_dump "$dir" "$check"
+    printf '%-24s %8s %8s\n' "$(basename "$dir")" 备份 线上
+    for table in $("${MYSQL[@]}" -N "$check" -e 'SHOW TABLES'); do
+        restored=$("${MYSQL[@]}" -N "$check" -e "SELECT COUNT(*) FROM \`$table\`")
+        live=$("${MYSQL[@]}" -N "$DB" -e "SELECT COUNT(*) FROM \`$table\`" 2>/dev/null || echo -)
+        printf '%-24s %8s %8s\n' "$table" "$restored" "$live"
+    done
+    printf '%-24s %8s %8s\n' uploads "$(find "$dir/uploads" -type f | wc -l | tr -d ' ')" "$(find "$UPLOADS" -type f | wc -l | tr -d ' ')"
+    "${MYSQL[@]}" -e "DROP DATABASE \`$check\`"
+    echo "==> 这个备份可以恢复"
+}
+
+restore() {
+    local dir answer
+    [[ -n ${1:-} ]] || fail "请写明要恢复哪个备份，用 yuexiaxue backups 查看"
+    load_env
+    dir=$(find_backup "$1")
+    if [[ ${2:-} != --yes ]]; then
+        read -rp "将用 $1 覆盖线上的数据库和图片，之后新增的内容会丢失。输入 yes 继续：" answer
+        [[ $answer == yes ]] || fail "已取消"
+    fi
+    backup before-restore
+    systemctl stop $SERVICE
+    load_dump "$dir" "$DB"
+    rsync -a --delete "$dir/uploads/" "$UPLOADS/"
+    systemctl start $SERVICE
+    health
+    echo "==> 已恢复到 $1"
+}
+
+rollback() {
+    local prev="$APP_DIR/prev" swap="$APP_DIR/swap"
+    [[ -f $prev/app.jar ]] || fail "没有上一个版本"
+    rm -rf "$swap"
+    save_version "$swap"
+    install_version "$prev"
+    rm -rf "$prev"
+    mv "$swap" "$prev"
+    health
+    echo "==> 已换回上一个版本"
+}
+
+# 把正在运行的版本存到 $1
+save_version() {
+    mkdir -p "$1"
+    cp -p "$APP_DIR/app.jar" "$1/app.jar"
+    cp -rp "$WEB_DIR" "$1/web"
+    cp -p "$NGINX_SITE" "$1/nginx.conf"
+    cp -p "$UNIT" "$1/yuexiaxue.service"
+}
+
+# 安装 $1 里的版本并重启。服务器上还有别的站点，Nginx 配置有问题时恢复原样并停下
+install_version() {
+    local old_site
+    old_site=$(mktemp)
+    [[ -f $NGINX_SITE ]] && cp -p "$NGINX_SITE" "$old_site"
+    install -m 644 "$1/nginx.conf" "$NGINX_SITE"
+    ln -sf "$NGINX_SITE" "$NGINX_LINK"
+    if ! nginx -t -q; then
+        if [[ -s $old_site ]]; then cp -p "$old_site" "$NGINX_SITE"; else rm -f "$NGINX_SITE" "$NGINX_LINK"; fi
+        rm -f "$old_site"
+        fail "Nginx 配置检查没有通过，已恢复原配置，版本没有变化"
+    fi
+    rm -f "$old_site"
+
+    rm -rf "$WEB_DIR.new" "$WEB_DIR.old"
+    cp -r "$1/web" "$WEB_DIR.new"
+    chmod -R u=rwX,go=rX "$WEB_DIR.new"
+    [[ -d $WEB_DIR ]] && mv "$WEB_DIR" "$WEB_DIR.old"
+    mv "$WEB_DIR.new" "$WEB_DIR"
+    rm -rf "$WEB_DIR.old"
+    install -o yukiss -g yukiss -m 640 "$1/app.jar" "$APP_DIR/app.jar"
+    install -m 644 "$1/yuexiaxue.service" "$UNIT"
+
+    systemctl daemon-reload
+    systemctl restart $SERVICE
+    systemctl reload nginx
+}
+
+health() {
+    local restarts
+    restarts=$(systemctl show -p NRestarts --value $SERVICE)
+    echo -n "==> 等待后端就绪"
+    for _ in $(seq 1 60); do
+        if curl -fs -o /dev/null "$HEALTH_URL"; then
+            echo " OK"
+            return 0
+        fi
+        # 反复崩溃重启时不用等满两分钟
+        (($(systemctl show -p NRestarts --value $SERVICE) - restarts >= 3)) && break
+        echo -n .
+        sleep 2
+    done
+    echo
+    journalctl -u $SERVICE -n 40 --no-pager >&2 || true
+    fail "后端没有正常启动，上面是最近的日志"
+}
+
+reset_password() {
+    local token user_id name_hex
+    [[ -n ${1:-} ]] || fail "请写上用户名"
+    load_env
+    name_hex=$(printf %s "$1" | od -An -tx1 | tr -d ' \n')
+    user_id=$("${MYSQL[@]}" -N "$DB" -e "SELECT id FROM user WHERE username = CONVERT(0x$name_hex USING utf8mb4) AND is_deleted = 0")
+    [[ -n $user_id ]] || fail "没有这个用户：$1"
+    token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
+    "${MYSQL[@]}" "$DB" -e "
+        DELETE FROM password_reset WHERE user_id = $user_id AND used_time IS NULL;
+        INSERT INTO password_reset (user_id, token_hash, expires_time)
+        VALUES ($user_id, '$(printf %s "$token" | sha256)', NOW() + INTERVAL 24 HOUR)"
+    echo "在浏览器里打开（24 小时内有效，只能用一次）："
+    echo "$(env_value BLOG_SITE_URL)/reset#$token"
+}
+
+# 被其他脚本 source 时只提供函数
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+
+case "${1:-}" in
+    backup) backup "${2:-}" ;;
+    backups) load_env && list_backups | xargs du -sh ;;
+    verify) verify "${2:-}" ;;
+    restore) restore "${2:-}" "${3:-}" ;;
+    rollback) rollback ;;
+    reset-password) reset_password "${2:-}" ;;
+    health) health ;;
+    *) usage ;;
+esac

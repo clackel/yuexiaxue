@@ -1,0 +1,10 @@
+# 每日备份，由 yuexiaxue-backup.timer 触发。结果用 journalctl -u yuexiaxue-backup 查看
+[Unit]
+Description=月下雪 daily backup
+After=mysql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/yuexiaxue backup daily
+Nice=10
+IOSchedulingClass=idle

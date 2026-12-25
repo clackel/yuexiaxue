@@ -55,7 +55,7 @@
             :class="{ today: day.isToday }"
             :aria-pressed="day.key === selected.key"
             :aria-current="day.isToday ? 'date' : undefined"
-            :aria-label="`${day.day} 日，农历${day.lunarText}，${day.name}`"
+            :aria-label="`${day.day} ${day.principal || day.lunarLabel}，农历${day.lunarText}，${day.name}`"
             @click="selected = day"
           >
             <span class="day-number">{{ day.day }}</span>

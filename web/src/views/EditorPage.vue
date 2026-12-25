@@ -1,7 +1,7 @@
 <template>
   <div class="page editor-page">
     <UiSkeleton v-if="loading" class="editor-loading" :lines="8" />
-    <UiEmpty v-else-if="loadError" :text="loadError">
+    <UiEmpty v-else-if="loadError" heading :text="loadError">
       <UiButton to="/my">回到我的文章</UiButton>
     </UiEmpty>
 

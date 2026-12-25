@@ -1,7 +1,7 @@
 <template>
   <div class="page">
     <UiSkeleton v-if="loading && !data" class="user-loading" :lines="6" />
-    <UiEmpty v-else-if="error" :image="mediaUrl(settings.notFoundImage)" text="没有找到这个人">
+    <UiEmpty v-else-if="error" heading :image="mediaUrl(settings.notFoundImage)" text="没有找到这个人">
       <UiButton to="/">回到首页</UiButton>
     </UiEmpty>
     <template v-else-if="data">

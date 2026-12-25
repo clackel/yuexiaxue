@@ -1,7 +1,7 @@
 <template>
   <div class="page">
     <UiSkeleton v-if="loading && !article" class="article article-loading" :lines="9" />
-    <UiEmpty v-else-if="error" :image="mediaUrl(settings.notFoundImage)" text="没有找到这篇文章，可能已经删除">
+    <UiEmpty v-else-if="error" heading :image="mediaUrl(settings.notFoundImage)" text="没有找到这篇文章，可能已经删除">
       <UiButton to="/">回到文章列表</UiButton>
     </UiEmpty>
 

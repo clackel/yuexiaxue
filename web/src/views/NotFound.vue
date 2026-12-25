@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <UiEmpty :image="mediaUrl(settings.notFoundImage)" text="这里什么都没有，页面可能已经搬走了">
+    <UiEmpty heading :image="mediaUrl(settings.notFoundImage)" text="这里什么都没有，页面可能已经搬走了">
       <UiButton to="/" variant="primary">回到首页</UiButton>
     </UiEmpty>
   </div>

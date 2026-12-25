@@ -21,14 +21,14 @@ npm run build --silent
 echo "==> 构建后端"
 cd "$ROOT/server"
 mvn -q -B -DskipTests clean package
-JAR=$(ls target/blog-backend-*.jar | grep -v -- '-plain' | head -n 1)
 
 echo "==> 上传到 $HOST"
+# macOS 打包时会附带 ._ 开头的文件，这个变量让它不要加
+export COPYFILE_DISABLE=1
 ssh "$HOST" "rm -rf $STAGE && mkdir -p $STAGE/web"
-scp -q "$JAR" "$HOST:$STAGE/app.jar"
-scp -q "$ROOT/deploy/nginx/yuexiaxue.conf" \
-       "$ROOT/deploy/systemd/yuexiaxue.service" \
-       "$ROOT/deploy/remote-install.sh" "$HOST:$STAGE/"
+scp -q "$ROOT/server/target/blog-backend.jar" "$HOST:$STAGE/app.jar"
+scp -q "$ROOT/deploy/nginx/yuexiaxue.conf" "$HOST:$STAGE/nginx.conf"
+scp -q "$ROOT"/deploy/systemd/* "$ROOT/deploy/yuexiaxue" "$ROOT/deploy/remote-install.sh" "$HOST:$STAGE/"
 tar -C "$ROOT/web/dist" -czf - . | ssh "$HOST" "tar -C $STAGE/web -xzf -"
 
 echo "==> 在服务器上安装"

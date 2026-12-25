@@ -4,7 +4,7 @@ import prettierConfig from 'eslint-config-prettier/flat'
 import globals from 'globals'
 
 export default [
-  { ignores: ['dist/**', 'coverage/**'] },
+  { ignores: ['dist/**', 'coverage/**', 'e2e-results/**', 'e2e-report/**'] },
   js.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
   {
@@ -15,8 +15,8 @@ export default [
     },
   },
   {
-    files: ['*.config.js'],
-    languageOptions: { globals: globals.node },
+    files: ['*.config.js', 'e2e/**'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
     // 页面和小工具由路由、清单按文件名引用，单词名（Home、Profile…）不会与 HTML 元素冲突
