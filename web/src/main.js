@@ -4,6 +4,5 @@ import { router } from './router'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/prose.css'
-import './styles/legacy.css'
 
 createApp(App).use(router).mount('#app')

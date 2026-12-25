@@ -73,6 +73,18 @@ class SiteFlowTest extends IntegrationTest {
     }
 
     @Test
+    void savingFromAnOutdatedCopyIsRefused() throws Exception {
+        int id = publish(admin, "标题", "正文");
+        String loaded = get("/articles/" + id, admin).data().get("updateTime").asString();
+        jdbc.update("UPDATE article SET update_time = DATE_ADD(update_time, INTERVAL 1 MINUTE) WHERE id = ?", id);
+        String current = get("/articles/" + id, admin).data().get("updateTime").asString();
+
+        assertEquals(409, put("/articles/" + id, admin, Map.of("title", "旧设备", "content", "x", "baseUpdateTime", loaded)).status());
+        assertEquals(200, put("/articles/" + id, admin, Map.of("title", "新设备", "content", "x", "baseUpdateTime", current)).status());
+        assertEquals(200, put("/articles/" + id, admin, Map.of("title", "脚本", "content", "x")).status());
+    }
+
+    @Test
     void searchMatchesLiterallyAcrossTitleAndBody() throws Exception {
         publish(admin, "月相日历", "正文提到 100% 的进度");
         publish(admin, "别的文章", "这里写着 1000 个字");

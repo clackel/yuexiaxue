@@ -19,11 +19,13 @@ const DEFAULTS = {
 const settings = ref({ ...DEFAULTS })
 let loading = null
 
+function applySite(data) {
+  settings.value = { ...DEFAULTS, ...Object.fromEntries(Object.entries(data || {}).filter(([, v]) => v !== null)) }
+}
+
 async function loadSite() {
   loading ??= siteApi.settings().then(
-    (data) => {
-      settings.value = { ...DEFAULTS, ...Object.fromEntries(Object.entries(data || {}).filter(([, v]) => v !== null)) }
-    },
+    applySite,
     // 读取失败时用默认外观，不影响阅读
     () => {}
   )
@@ -43,5 +45,5 @@ export function useSite() {
     return { src: mediaUrl(chosen), srcset: `${thumbUrl(chosen, 1200)} 1200w, ${mediaUrl(chosen)} 2400w`, tinted }
   })
 
-  return { settings, cover, loadSite }
+  return { settings, cover, loadSite, applySite }
 }

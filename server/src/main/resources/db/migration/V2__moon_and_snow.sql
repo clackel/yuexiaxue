@@ -1,7 +1,7 @@
 -- 只新增字段和表，不修改旧数据：旧版本程序仍能在这个结构上运行，方便回滚。
 
 -- 文章：作者自己填的摘要和封面（可为空）；自动摘要和阅读时间在保存时计算，
--- auto_excerpt 为 NULL 表示还没算过，由 ArticleSummaryBackfill 在启动时补齐。
+-- auto_excerpt 为 NULL 表示还没算过，由 StartupBackfill 在启动时补齐。
 ALTER TABLE article
     ADD COLUMN excerpt VARCHAR(200) NULL,
     ADD COLUMN cover VARCHAR(255) NULL,

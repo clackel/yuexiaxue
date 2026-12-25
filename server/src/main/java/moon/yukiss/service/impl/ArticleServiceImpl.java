@@ -183,6 +183,9 @@ public class ArticleServiceImpl implements ArticleService {
         if (!article.isManagedBy(userId)) {
             throw BusinessException.forbidden("只能修改或删除自己的文章");
         }
+        if (request.getBaseUpdateTime() != null && request.getBaseUpdateTime().getTime() != article.getUpdateTime().getTime()) {
+            throw BusinessException.conflict("这篇文章在别处被改过");
+        }
         boolean wasPublished = !article.isDraft();
         List<String> tags = applyRequest(article, request);
         // 已发布的文章改了就直接对读者可见，撤回成草稿同样会影响读者

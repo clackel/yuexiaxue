@@ -8,7 +8,9 @@
     <template v-else-if="article">
       <article class="article">
         <header class="article-head">
-          <p v-if="isDraft" class="draft-note">这是草稿，只有你能看到。</p>
+          <p v-if="isDraft" class="draft-note">
+            {{ isOwner ? '这是草稿，只有你能看到。' : '这是你的 AI 写的草稿，确认后可以在“我的文章”里发布。' }}
+          </p>
           <h1>{{ article.title }}</h1>
           <div class="byline">
             <component
@@ -51,12 +53,12 @@
             <UiButton v-if="!isDraft" variant="ghost" @click="copyLink"
               ><Link :size="18" aria-hidden="true" />复制链接</UiButton
             >
-            <template v-if="isOwner">
-              <UiButton variant="ghost" :to="`/editor/${article.id}`"
-                ><PenLine :size="18" aria-hidden="true" />编辑</UiButton
-              >
-              <UiButton variant="ghost" @click="removeArticle"><Trash2 :size="18" aria-hidden="true" />删除</UiButton>
-            </template>
+            <UiButton v-if="article.canEdit" variant="ghost" :to="`/editor/${article.id}`"
+              ><PenLine :size="18" aria-hidden="true" />编辑</UiButton
+            >
+            <UiButton v-if="article.canDelete" variant="ghost" @click="removeArticle"
+              ><Trash2 :size="18" aria-hidden="true" />删除</UiButton
+            >
           </div>
         </footer>
       </article>
@@ -155,7 +157,7 @@ const removeArticle = async () => {
   try {
     await articleApi.remove(article.value.id)
     toast.success('文章已删除')
-    router.replace('/')
+    router.replace(isOwner.value ? '/my' : '/')
   } catch {
     // 错误提示由 request.js 统一弹出
   }

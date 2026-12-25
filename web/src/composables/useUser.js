@@ -1,17 +1,16 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { toast } from '../components/ui/toast'
 import request, { apiData } from '../utils/request'
 import { normalizeUserMedia } from '../utils/media'
 
 const token = ref(localStorage.getItem('token') || '')
 const userInfo = ref(normalizeUserMedia(parseStoredUser()))
+const isAdmin = computed(() => Boolean(token.value && userInfo.value?.admin))
 const showAuthDialog = ref(false)
 const isLoginMode = ref(true)
 const authForm = ref({ username: '', password: '', nickname: '', inviteCode: '' })
 const authLoading = ref(false)
 const authRedirect = ref('')
-
-let authExpiredListenerBound = false
 
 function parseStoredUser() {
   try {
@@ -49,13 +48,9 @@ function clearSession() {
   localStorage.removeItem('user')
 }
 
-function bindAuthExpiredListener() {
-  if (authExpiredListenerBound || typeof window === 'undefined') return
-  window.addEventListener('yukiss:auth-expired', clearSession)
-  authExpiredListenerBound = true
-}
-
-bindAuthExpiredListener()
+// request.js 发现登录失效或收到续期的 token 时通知这里
+window.addEventListener('yukiss:auth-expired', clearSession)
+window.addEventListener('yukiss:token-renewed', (event) => saveToken(event.detail))
 
 export function useUser() {
   const openAuth = (mode = 'login', redirect = '') => {
@@ -121,6 +116,7 @@ export function useUser() {
   return {
     token,
     userInfo,
+    isAdmin,
     showAuthDialog,
     isLoginMode,
     authForm,

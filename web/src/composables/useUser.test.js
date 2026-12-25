@@ -22,4 +22,14 @@ describe('Shared user session', () => {
     expect(userInfo.value).toBeNull()
     expect(localStorage.getItem('token')).toBeNull()
   })
+
+  it('keeps using the renewed token from the server', async () => {
+    localStorage.setItem('token', 'old-token')
+    const { useUser } = await import('./useUser')
+
+    window.dispatchEvent(new CustomEvent('yukiss:token-renewed', { detail: 'new-token' }))
+
+    expect(useUser().token.value).toBe('new-token')
+    expect(localStorage.getItem('token')).toBe('new-token')
+  })
 })

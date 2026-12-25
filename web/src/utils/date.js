@@ -22,7 +22,13 @@ export function formatDateTime(value) {
   return format(value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-export function getDaysSince(value) {
-  const start = parse(value)
-  return start ? Math.floor((Date.now() - start.getTime()) / 86400000) : 0
+/** 刚刚、3 分钟前、2 小时前，更早的显示日期 */
+export function formatAgo(value, now = Date.now()) {
+  const date = parse(value)
+  if (!date) return '未知时间'
+  const minutes = Math.floor((now - date.getTime()) / 60000)
+  if (minutes < 1) return '刚刚'
+  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小时前`
+  return formatShortDate(value)
 }

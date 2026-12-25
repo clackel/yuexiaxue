@@ -1,0 +1,54 @@
+/* 管理后台各分区共用的列表样式 */
+.admin-list {
+  border-top: 1px solid var(--line);
+}
+
+.admin-row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.admin-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-main p {
+  overflow-wrap: anywhere;
+}
+
+.admin-intro {
+  max-width: 64ch;
+  margin-bottom: 20px;
+  color: var(--ink-2);
+}
+
+.admin-form {
+  max-width: 560px;
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+
+.admin-form .field {
+  width: 100%;
+}
+
+.badge {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  display: inline-block;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.badge--off {
+  background: var(--danger-soft);
+  color: var(--danger);
+}

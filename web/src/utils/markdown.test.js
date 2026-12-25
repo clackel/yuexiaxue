@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { markdownExcerpt, markdownHeadings, markdownImages, renderMarkdown } from './markdown'
+import { markdownHeadings, markdownImages, renderMarkdown } from './markdown'
 
 describe('Markdown rendering', () => {
   it('renders common Markdown while blocking raw HTML', () => {
@@ -39,11 +39,5 @@ describe('Markdown rendering', () => {
     ])
     expect(html).toContain('width="900" height="600"')
     expect(html).toMatch(/c\.png"[^>]*data-image="1"/)
-  })
-
-  it('creates a compact plain-text excerpt', () => {
-    expect(markdownExcerpt('## 标题\n\n这是 **正文** 和 [链接](https://example.com)。', 12)).toBe(
-      '标题 这是 正文 和 链…'
-    )
   })
 })

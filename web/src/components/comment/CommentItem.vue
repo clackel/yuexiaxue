@@ -48,7 +48,7 @@
           </button>
           <button v-if="!isReply && interactive" type="button" @click="$emit('reply')">回复</button>
           <button v-if="mine" type="button" @click="edit">编辑</button>
-          <button v-if="canDelete" type="button" @click="$emit('remove')">删除</button>
+          <button v-if="comment.canDelete" type="button" @click="$emit('remove')">删除</button>
         </div>
       </template>
     </div>
@@ -81,11 +81,6 @@ const draft = ref('')
 
 const segments = computed(() => splitMentions(props.comment.content, props.comment.mentions))
 const mine = computed(() => props.currentUserId !== null && Number(props.comment.userId) === props.currentUserId)
-// 评论者本人或文章作者可以删除
-const canDelete = computed(
-  () => mine.value || (props.currentUserId !== null && props.articleAuthorId === props.currentUserId)
-)
-
 const edit = () => {
   draft.value = props.comment.content
   editing.value = true

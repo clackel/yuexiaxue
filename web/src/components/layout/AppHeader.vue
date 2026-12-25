@@ -72,7 +72,21 @@
 
 <script setup>
 import { computed } from 'vue'
-import { Bell, Bookmark, LogOut, Menu, Moon, NotebookPen, PenLine, Search, Settings, Sun, User } from '@lucide/vue'
+import {
+  Bell,
+  Bookmark,
+  LogOut,
+  Menu,
+  Moon,
+  NotebookPen,
+  PenLine,
+  Search,
+  Settings,
+  Sun,
+  User,
+  Users,
+  Wrench,
+} from '@lucide/vue'
 import { DropdownMenuItem } from 'reka-ui'
 import { useRoute, useRouter } from 'vue-router'
 import MoonMark from '../MoonMark.vue'
@@ -86,7 +100,7 @@ import { useUser } from '../../composables/useUser'
 
 const route = useRoute()
 const router = useRouter()
-const { token, userInfo, openAuth, doLogout } = useUser()
+const { token, userInfo, isAdmin, openAuth, doLogout } = useUser()
 const { effectiveTheme } = useTheme()
 const { unreadCount } = useNotifications()
 
@@ -102,10 +116,12 @@ const userName = computed(() => userInfo.value?.nickname || userInfo.value?.user
 const noticeLabel = computed(() => (unreadCount.value ? `${unreadCount.value} 条未读通知` : '通知'))
 const accountLinks = computed(() => [
   { to: '/editor', text: '写文章', icon: PenLine },
-  { to: '/home', text: '我的文章', icon: NotebookPen },
+  { to: '/my', text: '我的文章', icon: NotebookPen },
   { to: '/bookmarks', text: '我的收藏', icon: Bookmark },
+  { to: '/following', text: '关注的人', icon: Users },
   { to: `/users/${userInfo.value?.id}`, text: '我的主页', icon: User },
-  { to: '/profile', text: '设置', icon: Settings },
+  { to: '/settings', text: '设置', icon: Settings },
+  ...(isAdmin.value ? [{ to: '/admin', text: '管理', icon: Wrench }] : []),
 ])
 
 const logout = () => {

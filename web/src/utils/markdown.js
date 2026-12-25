@@ -85,14 +85,3 @@ export function markdownImages(source) {
   visit(markdown.parse(source || '', {}))
   return images
 }
-
-export function markdownExcerpt(source, maxLength = 180) {
-  const plain = (source || '')
-    .replace(/!\[[^\]]*]\([^)]*\)/g, '')
-    .replace(/\[([^\]]+)]\([^)]*\)/g, '$1')
-    .replace(/[`#>*_~-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  if (plain.length <= maxLength) return plain
-  return `${plain.slice(0, maxLength).trim()}…`
-}

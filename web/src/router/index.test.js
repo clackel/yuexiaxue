@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { authGuard, routes } from './index'
+import { createMemoryHistory } from 'vue-router'
+import { authGuard, createAppRouter, routes } from './index'
 
 const protectedRoute = {
   fullPath: '/editor/12',
@@ -7,7 +8,7 @@ const protectedRoute = {
 }
 
 const publicRoute = {
-  fullPath: '/community',
+  fullPath: '/articles/3',
   matched: [{ meta: { public: true } }],
 }
 
@@ -31,12 +32,25 @@ describe('Route authentication guard', () => {
   it('keeps personal pages behind login', () => {
     const privateNames = routes.filter((route) => route.meta?.requiresAuth).map((route) => route.name)
     expect(privateNames).toEqual(
-      expect.arrayContaining(['home', 'article-create', 'article-edit', 'profile', 'notifications'])
+      expect.arrayContaining(['editor', 'my', 'settings', 'notifications', 'bookmarks', 'following', 'admin'])
     )
   })
 
   it('allows authenticated users into private pages', () => {
     localStorage.setItem('token', 'valid-token')
     expect(authGuard(protectedRoute)).toBeUndefined()
+  })
+
+  it('keeps old addresses working', () => {
+    const { resolve } = createAppRouter(createMemoryHistory())
+    const target = (path) => {
+      const { redirect } = resolve(path).matched[0]
+      return typeof redirect === 'function' ? redirect(resolve(path)) : redirect
+    }
+
+    expect(target('/community?keyword=雪')).toMatchObject({ path: '/search', query: { keyword: '雪' } })
+    expect(target('/community?tag=日记')).toMatchObject({ path: '/', query: { tag: '日记' } })
+    expect(target('/home')).toBe('/my')
+    expect(target('/profile')).toBe('/settings')
   })
 })

@@ -1,70 +1,40 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+const page = (path, name, component, meta = {}) => ({ path, name, component, meta })
+const login = { requiresAuth: true }
+
 export const routes = [
-  { path: '/', name: 'landing', component: () => import('../views/HomePage.vue'), meta: { public: true } },
-  { path: '/gallery', name: 'gallery', component: () => import('../views/GalleryPage.vue'), meta: { public: true } },
-  { path: '/archive', name: 'archive', component: () => import('../views/ArchivePage.vue'), meta: { public: true } },
-  { path: '/search', name: 'search', component: () => import('../views/SearchPage.vue'), meta: { public: true } },
-  { path: '/tools', name: 'tools', component: () => import('../views/ToolsPage.vue'), meta: { public: true } },
-  { path: '/tools/:name', name: 'tool', component: () => import('../views/ToolPage.vue'), meta: { public: true } },
-  { path: '/community', name: 'community', component: () => import('../views/Community.vue'), meta: { public: true } },
-  {
-    path: '/articles/:id',
-    name: 'article-detail',
-    component: () => import('../views/ArticlePage.vue'),
-    meta: { public: true },
-  },
-  {
-    path: '/users/:id',
-    name: 'user-profile',
-    component: () => import('../views/UserProfile.vue'),
-    meta: { public: true },
-  },
-  { path: '/home', name: 'home', component: () => import('../views/Home.vue'), meta: { requiresAuth: true } },
-  {
-    path: '/editor',
-    name: 'article-create',
-    component: () => import('../views/ArticleEditor.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/editor/:id',
-    name: 'article-edit',
-    component: () => import('../views/ArticleEditor.vue'),
-    meta: { requiresAuth: true },
-  },
-  { path: '/profile', name: 'profile', component: () => import('../views/Profile.vue'), meta: { requiresAuth: true } },
-  {
-    path: '/bookmarks',
-    name: 'bookmarks',
-    component: () => import('../views/Bookmarks.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/notifications',
-    name: 'notifications',
-    component: () => import('../views/Notifications.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/:pathMatch(.*)*',
-    name: 'not-found',
-    component: () => import('../views/NotFound.vue'),
-    meta: { public: true },
-  },
+  page('/', 'home', () => import('../views/HomePage.vue')),
+  page('/gallery', 'gallery', () => import('../views/GalleryPage.vue')),
+  page('/archive', 'archive', () => import('../views/ArchivePage.vue')),
+  page('/search', 'search', () => import('../views/SearchPage.vue')),
+  page('/tools', 'tools', () => import('../views/ToolsPage.vue')),
+  page('/tools/:name', 'tool', () => import('../views/ToolPage.vue')),
+  page('/articles/:id', 'article', () => import('../views/ArticlePage.vue')),
+  page('/users/:id', 'user', () => import('../views/UserPage.vue')),
+  page('/reset', 'reset', () => import('../views/ResetPage.vue')),
+
+  // 新文章和已有文章共用一条路由：第一次存草稿后地址会变，页面不能重新加载
+  page('/editor/:id(\\d+)?', 'editor', () => import('../views/EditorPage.vue'), login),
+  page('/my', 'my', () => import('../views/MyPage.vue'), login),
+  page('/bookmarks', 'bookmarks', () => import('../views/BookmarksPage.vue'), login),
+  page('/following', 'following', () => import('../views/FollowingPage.vue'), login),
+  page('/notifications', 'notifications', () => import('../views/NotificationsPage.vue'), login),
+  page('/settings', 'settings', () => import('../views/SettingsPage.vue'), login),
+  page('/admin/:section?', 'admin', () => import('../views/admin/AdminPage.vue'), login),
+
+  // 改版前的地址
+  { path: '/community', redirect: (to) => ({ path: to.query.keyword ? '/search' : '/', query: to.query }) },
+  { path: '/home', redirect: '/my' },
+  { path: '/profile', redirect: '/settings' },
+
+  page('/:pathMatch(.*)*', 'not-found', () => import('../views/NotFound.vue')),
 ]
 
 export function authGuard(to) {
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
-  const hasToken = Boolean(localStorage.getItem('token'))
-  if (requiresAuth && !hasToken) {
-    return {
-      path: '/',
-      query: {
-        login: '1',
-        redirect: to.fullPath,
-      },
-    }
+  if (requiresAuth && !localStorage.getItem('token')) {
+    return { path: '/', query: { login: '1', redirect: to.fullPath } }
   }
 }
 
@@ -74,8 +44,8 @@ export function createAppRouter(history = createWebHistory()) {
     routes,
     scrollBehavior(to, from, saved) {
       if (saved) return saved
-      // 评论锚点由评论区加载完成后自己定位
-      if (to.hash.startsWith('#comment-')) return false
+      // 评论锚点由评论区加载完成后自己定位；/reset 的 # 后面是令牌，不是锚点
+      if (to.hash.startsWith('#comment-') || to.name === 'reset') return false
       if (to.hash) return { el: to.hash }
       return to.path === from.path && to.query.tag !== from.query.tag ? false : { top: 0 }
     },
