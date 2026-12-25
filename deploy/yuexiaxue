@@ -14,8 +14,8 @@ HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:4000/articles/tags}"
 SERVICE=yuexiaxue
 KEEP_DAYS=14
 # root 通过本机 socket 登录 MySQL，不需要密码
-read -ra MYSQL <<<"${MYSQL:-mysql}"
-read -ra MYSQLDUMP <<<"${MYSQLDUMP:-mysqldump}"
+read -ra mysql_cmd <<<"${MYSQL:-mysql}"
+read -ra mysqldump_cmd <<<"${MYSQLDUMP:-mysqldump}"
 
 usage() {
     cat <<'TEXT'
@@ -49,7 +49,8 @@ load_env() {
 
 # 参数可以是备份名，留空表示最新的一个
 find_backup() {
-    local name="${1:-$(latest_backup)}"
+    local name="${1:-}"
+    [[ -n $name ]] || name=$(latest_backup)
     [[ -n $name && $name != */* && -f $BACKUP_DIR/$name/db.sql.gz ]] || fail "没有这个备份：${name:-（空）}"
     echo "$BACKUP_DIR/$name"
 }
@@ -66,7 +67,7 @@ backup() {
     mkdir -p "$target"
     previous=$(latest_backup)
 
-    "${MYSQLDUMP[@]}" --single-transaction --no-tablespaces --set-gtid-purged=OFF --hex-blob "$DB" | gzip >"$target/db.sql.gz"
+    "${mysqldump_cmd[@]}" --single-transaction --no-tablespaces --set-gtid-purged=OFF --hex-blob "$DB" | gzip >"$target/db.sql.gz"
     gzip -dc "$target/db.sql.gz" | tail -n 1 | grep -q '^-- Dump completed' || fail "数据库没有导出完整"
     # 和上一个备份相同的图片只存一份
     rsync -a ${previous:+--link-dest="$BACKUP_DIR/$previous/uploads"} "$UPLOADS/" "$target/uploads/"
@@ -80,9 +81,9 @@ backup() {
 
 # $1 备份目录  $2 数据库名；会清空这个库
 load_dump() {
-    "${MYSQL[@]}" -e "DROP DATABASE IF EXISTS \`$2\`; CREATE DATABASE \`$2\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+    "${mysql_cmd[@]}" -e "DROP DATABASE IF EXISTS \`$2\`; CREATE DATABASE \`$2\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
     # 全文索引要在关闭停用词时建立，否则含 a、in 等字母组合的内容搜不到
-    { echo 'SET SESSION innodb_ft_enable_stopword = OFF;'; gzip -dc "$1/db.sql.gz"; } | "${MYSQL[@]}" "$2"
+    { echo 'SET SESSION innodb_ft_enable_stopword = OFF;'; gzip -dc "$1/db.sql.gz"; } | "${mysql_cmd[@]}" "$2"
 }
 
 verify() {
@@ -92,13 +93,13 @@ verify() {
     check="${DB}_verify"
     load_dump "$dir" "$check"
     printf '%-24s %8s %8s\n' "$(basename "$dir")" 备份 线上
-    for table in $("${MYSQL[@]}" -N "$check" -e 'SHOW TABLES'); do
-        restored=$("${MYSQL[@]}" -N "$check" -e "SELECT COUNT(*) FROM \`$table\`")
-        live=$("${MYSQL[@]}" -N "$DB" -e "SELECT COUNT(*) FROM \`$table\`" 2>/dev/null || echo -)
+    for table in $("${mysql_cmd[@]}" -N "$check" -e 'SHOW TABLES'); do
+        restored=$("${mysql_cmd[@]}" -N "$check" -e "SELECT COUNT(*) FROM \`$table\`")
+        live=$("${mysql_cmd[@]}" -N "$DB" -e "SELECT COUNT(*) FROM \`$table\`" 2>/dev/null || echo -)
         printf '%-24s %8s %8s\n' "$table" "$restored" "$live"
     done
     printf '%-24s %8s %8s\n' uploads "$(find "$dir/uploads" -type f | wc -l | tr -d ' ')" "$(find "$UPLOADS" -type f | wc -l | tr -d ' ')"
-    "${MYSQL[@]}" -e "DROP DATABASE \`$check\`"
+    "${mysql_cmd[@]}" -e "DROP DATABASE \`$check\`"
     echo "==> 这个备份可以恢复"
 }
 
@@ -193,10 +194,10 @@ reset_password() {
     [[ -n ${1:-} ]] || fail "请写上用户名"
     load_env
     name_hex=$(printf %s "$1" | od -An -tx1 | tr -d ' \n')
-    user_id=$("${MYSQL[@]}" -N "$DB" -e "SELECT id FROM user WHERE username = CONVERT(0x$name_hex USING utf8mb4) AND is_deleted = 0")
+    user_id=$("${mysql_cmd[@]}" -N "$DB" -e "SELECT id FROM user WHERE username = CONVERT(0x$name_hex USING utf8mb4) AND is_deleted = 0")
     [[ -n $user_id ]] || fail "没有这个用户：$1"
     token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
-    "${MYSQL[@]}" "$DB" -e "
+    "${mysql_cmd[@]}" "$DB" -e "
         DELETE FROM password_reset WHERE user_id = $user_id AND used_time IS NULL;
         INSERT INTO password_reset (user_id, token_hash, expires_time)
         VALUES ($user_id, '$(printf %s "$token" | sha256)', NOW() + INTERVAL 24 HOUR)"

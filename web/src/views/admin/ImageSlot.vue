@@ -3,8 +3,12 @@
     <h2>{{ title }}</h2>
     <p class="meta">{{ note }}</p>
     <div class="frame">
-      <img v-if="model" :src="thumbUrl(model, 1200)" :alt="title" />
-      <span v-else class="meta">默认</span>
+      <img
+        v-if="model || fallback"
+        :src="model ? thumbUrl(model, 1200) : fallback"
+        :alt="model ? title : `${title}，默认图`"
+      />
+      <span v-if="!model" class="meta default">默认</span>
     </div>
     <div class="buttons">
       <UiButton size="sm" :loading="progress >= 0" @click="input.click()">{{
@@ -26,8 +30,11 @@ import { IMAGE_ACCEPT, uploadImage } from '../../utils/upload'
 defineProps({
   title: { type: String, required: true },
   note: { type: String, default: '' },
+  // 没有上传时网站实际显示的图
+  fallback: { type: String, default: '' },
 })
 const model = defineModel({ type: String, default: '' })
+const emit = defineEmits(['uploading'])
 const input = ref(null)
 const progress = ref(-1)
 
@@ -35,12 +42,14 @@ const upload = async () => {
   const [file] = input.value.files
   if (!file) return
   progress.value = 0
+  emit('uploading', true)
   try {
     model.value = await uploadImage(file, (value) => (progress.value = value))
   } catch (error) {
     toast.error(error.message)
   } finally {
     progress.value = -1
+    emit('uploading', false)
     if (input.value) input.value.value = ''
   }
 }
@@ -60,6 +69,16 @@ h2 {
   display: grid;
   place-items: center;
   background: var(--surface-2);
+}
+
+.frame > * {
+  grid-area: 1 / 1;
+}
+
+.default {
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: var(--surface);
 }
 
 .frame img {

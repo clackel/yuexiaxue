@@ -21,6 +21,10 @@
   overflow-wrap: anywhere;
 }
 
+.admin-main p > .meta {
+  margin-left: 6px;
+}
+
 .admin-intro {
   max-width: 64ch;
   margin-bottom: 20px;

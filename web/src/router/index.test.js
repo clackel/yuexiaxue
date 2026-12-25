@@ -48,8 +48,10 @@ describe('Route authentication guard', () => {
       return typeof redirect === 'function' ? redirect(resolve(path)) : redirect
     }
 
-    expect(target('/community?keyword=雪')).toMatchObject({ path: '/search', query: { keyword: '雪' } })
-    expect(target('/community?tag=日记')).toMatchObject({ path: '/', query: { tag: '日记' } })
+    expect(target('/community?q=雪&sort=likes')).toEqual({ path: '/search', query: { q: '雪' } })
+    expect(target('/community?tag=日记')).toEqual({ path: '/', query: { tag: '日记' } })
+    expect(target('/community?scope=following')).toEqual({ path: '/following', query: {} })
+    expect(target('/community')).toEqual({ path: '/', query: {} })
     expect(target('/home')).toBe('/my')
     expect(target('/profile')).toBe('/settings')
   })

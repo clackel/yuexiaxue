@@ -6,6 +6,7 @@
       <UiButton to="/">去看看文章</UiButton>
     </UiEmpty>
     <template v-else>
+      <h2 class="sr-only">文章列表</h2>
       <ArticleGrid :articles="data.items" />
       <UiPagination :page="page" :total-pages="data.totalPages" :link="(value) => ({ query: { page: value } })" />
     </template>

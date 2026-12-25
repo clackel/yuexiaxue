@@ -3,6 +3,13 @@ import { createRouter, createWebHistory } from 'vue-router'
 const page = (path, name, component, meta = {}) => ({ path, name, component, meta })
 const login = { requiresAuth: true }
 
+/** 改版前的 /community 同时负责列表、搜索和关注动态 */
+function communityRedirect({ query: { q, tag, scope } }) {
+  if (q) return { path: '/search', query: { q } }
+  if (scope === 'following') return { path: '/following', query: {} }
+  return { path: '/', query: tag ? { tag } : {} }
+}
+
 export const routes = [
   page('/', 'home', () => import('../views/HomePage.vue')),
   page('/gallery', 'gallery', () => import('../views/GalleryPage.vue')),
@@ -24,7 +31,7 @@ export const routes = [
   page('/admin/:section?', 'admin', () => import('../views/admin/AdminPage.vue'), login),
 
   // 改版前的地址
-  { path: '/community', redirect: (to) => ({ path: to.query.keyword ? '/search' : '/', query: to.query }) },
+  { path: '/community', redirect: communityRedirect },
   { path: '/home', redirect: '/my' },
   { path: '/profile', redirect: '/settings' },
 

@@ -29,6 +29,7 @@
               : `没有找到和“${query.keyword}”有关的文章，换个词试试`
           }}
         </p>
+        <h2 class="sr-only">搜索结果</h2>
         <ArticleGrid :articles="data.items" />
         <UiPagination :page="query.page" :total-pages="data.totalPages" :link="pageLink" />
       </template>

@@ -32,6 +32,10 @@ test('搜索、画廊和归档都能找到文章', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(page.getByRole('link', { name: '初雪' })).toBeVisible()
 
+  // 改版前的搜索地址
+  await page.goto('/community?q=月亮')
+  await expect(page.getByText('找到 1 篇')).toBeVisible()
+
   await page.goto('/gallery')
   await expect(page.getByRole('button', { name: '查看大图：窗外的雪' })).toBeVisible()
   await page.goto('/archive')
@@ -63,7 +67,7 @@ test('没登录时打开个人页面会先登录', async ({ page }) => {
   await checkPage(page)
 })
 
-for (const path of ['/', '/gallery', '/archive', '/search?keyword=雪', '/tools', '/users/1', '/no-such-page']) {
+for (const path of ['/', '/gallery', '/archive', '/search?q=雪', '/tools', '/users/1', '/no-such-page']) {
   test(`页面检查 ${path}`, async ({ page }) => {
     await page.goto(path)
     await checkPage(page)

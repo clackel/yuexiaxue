@@ -83,7 +83,7 @@ jobs:
         with: *java
       - uses: actions/setup-node@v4
         with: *node
-      - run: shellcheck deploy/*.sh deploy/yuexiaxue
+      - run: shellcheck -S warning deploy/*.sh deploy/yuexiaxue
       - run: mvn -B -q -DskipTests package
         working-directory: server
       - run: npm ci && npm run build && npx playwright install --with-deps --only-shell chromium

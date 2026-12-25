@@ -110,7 +110,7 @@ test('换首页封面和介绍', async ({ page }) => {
     .locator('input[type=file]')
     .first()
     .setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: png(1600, 800) })
-  await expect(page.getByRole('img', { name: '首页封面（白天）' })).toBeVisible()
+  await expect(page.getByRole('img', { name: '首页封面（白天）', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '保存外观' }).click()
   await expect(page.getByText('外观已更新')).toBeVisible()
 

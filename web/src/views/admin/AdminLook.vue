@@ -16,11 +16,20 @@
         <label class="snow"><input v-model="form.snow" type="checkbox" />首页封面飘雪（访客自己也能关）</label>
       </div>
       <div class="slots">
-        <ImageSlot v-for="slot in slots" :key="slot.name" v-model="form[slot.name]" v-bind="slot" />
+        <ImageSlot
+          v-for="slot in slots"
+          :key="slot.name"
+          v-model="form[slot.name]"
+          v-bind="slot"
+          @uploading="uploading += $event ? 1 : -1"
+        />
       </div>
       <div class="actions">
-        <UiButton type="submit" variant="primary" :loading="saving" :disabled="!changed">保存外观</UiButton>
-        <span v-if="changed" class="meta">有修改还没保存</span>
+        <UiButton type="submit" variant="primary" :loading="saving" :disabled="!changed || uploading > 0"
+          >保存外观</UiButton
+        >
+        <span v-if="uploading" class="meta">图片传完就可以保存</span>
+        <span v-else-if="changed" class="meta">有修改还没保存</span>
       </div>
     </form>
   </section>
@@ -29,6 +38,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { adminApi } from '../../api'
+import cover from '../../assets/cover-sm.webp'
 import UiButton from '../../components/ui/UiButton.vue'
 import { toast } from '../../components/ui/toast'
 import { useSite } from '../../composables/useSite'
@@ -36,8 +46,8 @@ import ImageSlot from './ImageSlot.vue'
 import './admin.css'
 
 const slots = [
-  { name: 'coverLight', title: '首页封面（白天）', note: '横图，建议宽 2400 以上，重点放在中间偏上' },
-  { name: 'coverDark', title: '首页封面（夜里）', note: '不传时用白天那张，并加一层夜色' },
+  { name: 'coverLight', title: '首页封面（白天）', note: '横图，建议宽 2400 以上，重点放在中间偏上', fallback: cover },
+  { name: 'coverDark', title: '首页封面（夜里）', note: '不传时用白天那张，并加一层夜色', fallback: cover },
   { name: 'loginImage', title: '登录框插图', note: '横图，不传时不显示' },
   { name: 'emptyImage', title: '空页面插图', note: '收藏、通知等还没有内容时显示' },
   { name: 'notFoundImage', title: '找不到页面插图', note: '打开不存在的地址时显示' },
@@ -47,6 +57,7 @@ const { settings, loadSite, applySite } = useSite()
 const form = ref(null)
 const saved = ref('')
 const saving = ref(false)
+const uploading = ref(0)
 const changed = computed(() => JSON.stringify(form.value) !== saved.value)
 
 const reset = () => {
