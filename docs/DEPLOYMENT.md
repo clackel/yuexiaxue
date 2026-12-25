@@ -91,7 +91,7 @@ bash deploy/deploy.sh
 
 ## 日常更新
 
-代码推送并确认 CI 通过后，在本机执行 `bash deploy/deploy.sh` 即可。表结构由后端启动时用 Flyway 自动升级，无需手动改库。
+在本机跑过测试后，执行 `bash deploy/deploy.sh` 即可。表结构由后端启动时用 Flyway 自动升级，无需手动改库。
 
 ## 运维
 

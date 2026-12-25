@@ -6,7 +6,7 @@
 # 环境变量：
 #   DEPLOY_HOST  SSH 目标，默认 Acana（~/.ssh/config 中的别名）
 #
-# 部署前请确认测试已通过（CI 会在推送后运行），这里构建后端时跳过了测试。
+# 部署前请先在本机跑过测试（CI 只手动运行），这里构建后端时跳过了测试。
 set -euo pipefail
 
 HOST="${DEPLOY_HOST:-Acana}"

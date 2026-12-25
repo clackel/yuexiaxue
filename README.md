@@ -90,7 +90,7 @@ npm test
 npm run lint
 ```
 
-推送到 GitHub 后，GitHub Actions 会自动运行前后端测试、真实数据库和浏览器的端到端测试。连数据库的测试怎么在本机运行，见[开发指南](docs/DEVELOPMENT.md#测试)。
+GitHub Actions 里的 CI 包含前后端测试、真实数据库和浏览器的端到端测试，需要时手动运行（Actions → CI → Run workflow），推送时不会自动运行。连数据库的测试怎么在本机运行，见[开发指南](docs/DEVELOPMENT.md#测试)。
 
 ## 文档
 

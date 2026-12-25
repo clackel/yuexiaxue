@@ -224,7 +224,7 @@ E2E_DB_URL="jdbc:mysql://localhost:3306/blog_test?serverTimezone=GMT%2B8" E2E_DB
 
 ### 持续集成
 
-`.github/workflows/ci.yml` 在推送到 `main` 和每个 Pull Request 时运行：
+`.github/workflows/ci.yml` 只手动运行（Actions → CI → Run workflow，或 `gh workflow run CI --ref 分支名`），推送和 Pull Request 不会触发，所以提交前请先在本机跑测试。内容：
 
 - 后端：单元测试和 MySQL 8.0 集成测试
 - 前端：lint、格式检查、单元测试和构建

@@ -1,9 +1,8 @@
 name: CI
 
+# 只手动运行：GitHub 仓库的 Actions 页 → CI → Run workflow，或 gh workflow run CI --ref <分支>
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
